@@ -23,10 +23,15 @@ extension Controller {
   func trayMenu() -> NSMenu {
     let root = NSMenu()
     root.delegate = self
+    defer {
+      root.addItem(.separator())
+      root.addItem(withTitle: "Check for Updates…", action: #selector(TrayUpdates.check),
+                   keyEquivalent: "").target = updates
+      root.addItem(withTitle: "Quit Tray", action: #selector(end), keyEquivalent: "").target = self
+    }
     if needsSetup {
       let setup = root.addItem(withTitle: "Set Up Tray…", action: #selector(presentWelcome), keyEquivalent: "")
       setup.target = self
-      root.addItem(withTitle: "Quit Tray", action: #selector(end), keyEquivalent: "").target = self
       return root
     }
     for folder in blocked.map(folders.label).sorted() {
@@ -76,7 +81,7 @@ extension Controller {
     for (name, act) in [
       ("Open Inbox", #selector(inbox)), ("Check Folders Again", #selector(restart)),
       ("Replay Tutorial", #selector(replayWelcome)),
-      ("Move to next display", #selector(move)), ("Quit Tray", #selector(end)),
+      ("Move to next display", #selector(move)),
     ] {
       let i = root.addItem(withTitle: name, action: act, keyEquivalent: "")
       i.target = self

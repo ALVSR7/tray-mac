@@ -34,6 +34,7 @@ final class TrayPanel: NSPanel {
 }
 
 @MainActor final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
+  let updates = TrayUpdates()
   var preferences = UserDefaults.standard
   var welcome: WelcomeTour?
   var welcomeWindow: TrayPanel?
@@ -170,6 +171,9 @@ final class TrayPanel: NSPanel {
         self.foldersChecked()
       }
     }
+  }
+  func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+    updates.installing ? .terminateCancel : .terminateNow
   }
   func applicationWillTerminate(_ notification: Notification) {
     welcome?.cancel()

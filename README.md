@@ -30,6 +30,21 @@ The command downloads the source, builds Tray on your Mac, and installs it in `~
 
 </details>
 
+## Update Tray
+
+Click the stacked rectangles in the menu bar and choose **Check for Updates…**. If a release is available, click **Update & Relaunch**. Tray checks GitHub only when you ask. It verifies the signed release and builds it on your Mac using Xcode or Command Line Tools.
+
+**Missing that menu item?** Older versions need one last manual upgrade.
+
+1. Choose **Quit Tray** from the menu bar. Move the old Tray app from Applications to your Desktop as a backup.
+2. Paste this line into Terminal and press **Return**. It works even if you deleted the original download.
+
+   ```sh
+   d=$(mktemp -d) && git clone --depth 1 https://github.com/zachpogrob/tray-mac.git "$d" && bash "$d/build.sh" install
+   ```
+
+Tray reopens automatically. If macOS asks again, allow access to the folders you want Tray to watch.
+
 ## Using Tray
 
 Click the capsule in the bottom-right corner to reopen recent captures. Hover over a thumbnail and click its circle to select it, then drag the whole selection or press ⌘C. Drag an AirDrop batch by its header.
@@ -52,5 +67,6 @@ AirDrop detection uses transfer metadata and common iPhone filenames in Download
 
 - `bash build.sh` builds a locally signed app in `.build/Tray.app` without installing or launching it.
 - `bash build.sh test` checks file intake, selection, dragging and copying using temporary files and private pasteboards.
+- `bash Tests/updates.sh` checks update verification, rollback and relaunch with a temporary app and a disposable signing key.
 - `bash Tests/welcome.sh` runs the welcome and permission scenarios in a separate test app. Use a test Mac with a logged-in desktop. The tests show windows, use temporary folders and simulate Finder permission responses.
 - `bash build.sh capture` runs a separate screen capture test that may ask for Screen Recording permission. Normal use of Tray doesn't require it.
