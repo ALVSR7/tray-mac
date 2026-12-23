@@ -1,0 +1,98 @@
+import AppKit
+import SwiftUI
+
+final class GrabView: NSView, NSDraggingSource {
+  private static var activeSource: GrabView?
+  static var dragging: Bool { activeSource != nil }
+  var click: () -> Void = {}
+  var press: ((Bool) -> Void)?
+  var shots: [Shot] = []
+  var didDrop: ((NSDragOperation) -> Void)?
+  var inFlight: ((NSDragOperation) -> Void)?
+  func draggingSession(
+    _ session: NSDraggingSession, endedAt screenPoint: NSPoint, operation: NSDragOperation
+  ) {
+    Self.activeSource = nil
+    let complete = inFlight
+    inFlight = nil
+    complete?(operation)
+  }
+  var showHand = false {
+    didSet { if oldValue != showHand { window?.invalidateCursorRects(for: self) } }
+  }
+  override func resetCursorRects() {
+    super.resetCursorRects()
+    if showHand { addCursorRect(visibleRect, cursor: .openHand) }
+  }
+  var start: NSPoint?
+  override func accessibilityPerformPress() -> Bool {
+    click()
+    return true
+  }
+  override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+  override func mouseDown(with e: NSEvent) {
+    start = e.locationInWindow
+    press?(true)
+  }
+  override func mouseUp(with e: NSEvent) {
+    press?(false)
+    if start != nil && bounds.contains(convert(e.locationInWindow, from: nil)) { click() }
+    start = nil
+  }
+  override func mouseDragged(with e: NSEvent) {
+    guard let p = start, hypot(p.x - e.locationInWindow.x, p.y - e.locationInWindow.y) > 4 else {
+      return
+    }
+    start = nil
+    press?(false)
+    guard !shots.isEmpty, shots.allSatisfy({ $0.file.current }) else {
+      NSSound.beep()
+      return
+    }
+    let group = Self.dragItems(shots, bounds: bounds, anchor: convert(p, from: nil))
+    Self.activeSource = self
+    inFlight = didDrop
+    let session = beginDraggingSession(with: group, event: e, source: self)
+    session.draggingFormation = .pile
+  }
+  static func dragItems(_ shots: [Shot], bounds: CGRect, anchor: CGPoint? = nil) -> [NSDraggingItem]
+  {
+    // Even a tiny grip lifts the same legible preview, centered under the pointer.
+    let center = anchor ?? CGPoint(x: bounds.midX, y: bounds.midY)
+    return shots.enumerated().map { n, shot in
+      let image = shot.preview
+      let item = NSDraggingItem(pasteboardWriter: shot.file.url as NSURL)
+      let h = min(144, 144 * image.size.height / image.size.width)
+      let w = h * image.size.width / image.size.height
+      item.setDraggingFrame(
+        CGRect(
+          x: center.x - w / 2 + CGFloat(min(n, 3)) * 6,
+          y: center.y - h / 2 + CGFloat(min(n, 3)) * 4, width: w, height: h), contents: image
+      )
+      return item
+    }
+  }
+  func draggingSession(
+    _ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext
+  ) -> NSDragOperation { .copy }
+}
+struct Grab: NSViewRepresentable {
+  let shots: [Shot]
+  var showHand = false
+  var press: ((Bool) -> Void)? = nil
+  var drop: ((NSDragOperation) -> Void)? = nil
+  var action: () -> Void
+  func makeNSView(context: Context) -> GrabView {
+    let view = GrabView()
+    view.setAccessibilityElement(true)
+    view.setAccessibilityRole(.button)
+    return view
+  }
+  func updateNSView(_ view: GrabView, context: Context) {
+    view.showHand = showHand
+    view.click = action
+    view.shots = shots
+    view.press = press
+    view.didDrop = drop
+  }
+}

@@ -1,0 +1,169 @@
+import AppKit
+import Carbon
+import QuartzCore
+
+enum PreviewDelay: Int, CaseIterable {
+  case ten = 10
+  case thirty = 30
+  case sixty = 60
+  case never = 0
+  static let key = "stickyPreviewDelay"
+  static let defaultDelay: PreviewDelay = .sixty
+  static func read(_ preferences: UserDefaults) -> PreviewDelay {
+    guard let seconds = preferences.object(forKey: key) as? Int else { return defaultDelay }
+    return PreviewDelay(rawValue: seconds) ?? defaultDelay
+  }
+  var title: String {
+    let label = self == .never ? "Never" : "\(rawValue) Seconds"
+    return self == Self.defaultDelay ? label + " (Default)" : label
+  }
+}
+
+extension Controller {
+  func trayMenu() -> NSMenu {
+    let root = NSMenu()
+    root.delegate = self
+    if needsSetup {
+      let setup = root.addItem(withTitle: "Set Up Tray…", action: #selector(presentWelcome), keyEquivalent: "")
+      setup.target = self
+      root.addItem(withTitle: "Quit Tray", action: #selector(end), keyEquivalent: "").target = self
+      return root
+    }
+    for folder in blocked.map(folders.label).sorted() {
+      root.addItem(withTitle: "No access to " + folder, action: nil, keyEquivalent: "")
+    }
+    let visibility = root.addItem(
+      withTitle: trayHidden ? "Show Tray" : "Hide Tray",
+      action: #selector(toggleTrayVisibility), keyEquivalent: "")
+    visibility.target = self
+    visibility.toolTip = "Screenshots and AirDrops still collect in the Inbox while hidden."
+    let themes = NSMenu(title: "Theme")
+    for theme in TrayTheme.allCases {
+      let choice = themes.addItem(
+        withTitle: theme.rawValue, action: #selector(changeTheme(_:)), keyEquivalent: "")
+      choice.target = self
+      choice.representedObject = theme
+      choice.state = theme == model.theme ? .on : .off
+    }
+    root.addItem(withTitle: themes.title, action: nil, keyEquivalent: "").submenu = themes
+    let submenu = NSMenu(title: "Hide Preview After")
+    for option in PreviewDelay.allCases {
+      let choice = submenu.addItem(
+        withTitle: option.title, action: #selector(changeDelay(_:)), keyEquivalent: "")
+      choice.tag = option.rawValue
+      choice.target = self
+      choice.state = option == delay ? .on : .off
+    }
+    let parent = root.addItem(withTitle: submenu.title, action: nil, keyEquivalent: "")
+    parent.submenu = submenu
+    parent.toolTip = "Hidden previews stay in the Inbox."
+    let finder = root.addItem(
+      withTitle: Self.dismissTitle, action: #selector(toggleFinder), keyEquivalent: "")
+    finder.target = self
+    finder.state = quiet.allowed ? .on : .off
+    finder.toolTip = "Close only a new Downloads window showing the AirDrop. Requires Finder access."
+    root.addItem(.separator())
+    for (name, act) in [
+      ("Open Inbox", #selector(inbox)), ("Check Folders Again", #selector(restart)),
+      ("Replay Tutorial", #selector(replayWelcome)),
+      ("Move to next display", #selector(move)), ("Quit Tray", #selector(end)),
+    ] {
+      let i = root.addItem(withTitle: name, action: act, keyEquivalent: "")
+      i.target = self
+    }
+    return root
+  }
+  static let dismissTitle = "Close Downloads After AirDrop"
+  static let dismissKey = "closeDownloadsAfterAirDrop"
+
+  func restoreFinderPreference() {
+    // Earlier betas stored only the result of the Finder permission request.
+    let previous = preferences.object(forKey: "finderAutomationStatus") as? Int
+    let optedIn = preferences.object(forKey: Self.dismissKey) as? Bool
+    if optedIn ?? (previous == 0) { checkFinderAccess(prompt: false) }
+  }
+
+  @objc func toggleFinder() {
+    guard finderCheck == nil else { return }
+    if quiet.allowed {
+      quiet.stop()
+      preferences.set(false, forKey: Self.dismissKey)
+      item.menu?.item(withTitle: Self.dismissTitle)?.state = .off
+    } else {
+      checkFinderAccess(prompt: true)
+    }
+  }
+
+  private func checkFinderAccess(prompt: Bool) {
+    guard finderCheck == nil else { return }
+    finderCheck = Task { [weak self] in
+      #if TESTS
+        let result = self?.mockFinderPermission(prompt) ?? -1
+      #else
+        let result = await Task.detached {
+          let finder = NSAppleEventDescriptor(bundleIdentifier: "com.apple.finder")
+          return AEDeterminePermissionToAutomateTarget(
+            finder.aeDesc, typeWildCard, typeWildCard, prompt)
+        }.value
+      #endif
+      guard let self, !Task.isCancelled else { return }
+      self.finderCheck = nil
+      self.preferences.set(Int(result), forKey: "finderAutomationStatus")
+      if result == noErr {
+        self.quiet.start()
+        self.preferences.set(true, forKey: Self.dismissKey)
+        self.item.menu?.item(withTitle: Self.dismissTitle)?.state = .on
+      } else if prompt {
+        self.preferences.set(false, forKey: Self.dismissKey)
+        #if !TESTS
+        let alert = NSAlert()
+        alert.messageText = "Finder access is off"
+        alert.informativeText = "To close Downloads after an AirDrop, allow Tray to control Finder in System Settings → Privacy & Security → Automation, then turn this option on again. You can still collect, copy and drag images."
+        alert.runModal()
+        #endif
+      }
+    }
+  }
+  @objc func changeTheme(_ sender: NSMenuItem) {
+    guard let theme = sender.representedObject as? TrayTheme else { return }
+    model.theme = theme
+    preferences.set(theme.rawValue, forKey: TrayTheme.key)
+    sender.menu?.items.forEach { $0.state = $0 === sender ? .on : .off }
+  }
+  @objc func changeDelay(_ sender: NSMenuItem) {
+    guard let choice = PreviewDelay(rawValue: sender.tag) else { return }
+    delay = choice
+    preferences.set(choice.rawValue, forKey: PreviewDelay.key)
+    sender.menu?.items.forEach { $0.state = $0.tag == choice.rawValue ? .on : .off }
+    idleDeadline = nil
+  }
+  func menuWillOpen(_ menu: NSMenu) {
+    menuOpen = true
+    if welcome?.playing == true { finishWelcome() }
+    idleDeadline = nil
+  }
+  func menuDidClose(_ menu: NSMenu) {
+    menuOpen = false
+    idleDeadline = nil
+  }
+
+  // One monotonic deadline, checked by the existing pointer tracker.
+  // A completed interaction or replacement always gets a fresh interval.
+  func checkIdle(hovering: Bool, now: CFTimeInterval = CACurrentMediaTime()) {
+    guard delay != .never, let batch = model.floating, !model.unfolded,
+      !hovering, !menuOpen, !GrabView.dragging, model.pressed == nil,
+      preview == nil
+    else {
+      idleDeadline = nil
+      return
+    }
+    guard let due = idleDeadline, due.id == batch.id else {
+      idleDeadline = (batch.id, now + Double(delay.rawValue))
+      return
+    }
+    if now >= due.time {
+      idleDeadline = nil
+      model.tuckAway(batch.id)
+    }
+  }
+}
