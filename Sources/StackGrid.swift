@@ -4,13 +4,15 @@ import SwiftUI
 // The first row can be short. The last row always contains the newest items.
 struct StackGrid {
   let count: Int
+  let maxColumns: Int
   let card: CGRect
   let limit: CGFloat
   let scrollY: CGFloat?
   let columnGap: CGFloat = 14
   let rowGap: CGFloat = 12
 
-  init(count: Int, card: CGRect, room: CGFloat, scrollY: CGFloat? = nil) {
+  init(count: Int, card: CGRect, room: CGFloat, scrollY: CGFloat? = nil, maxColumns: Int = 3) {
+    self.maxColumns = maxColumns
     self.count = count
     self.card = card
     self.scrollY = scrollY
@@ -21,8 +23,8 @@ struct StackGrid {
     max(172, floor(room * 0.70))
   }
 
-  var rowCount: Int { (count + 2) / 3 }
-  var columns: Int { min(3, count) }
+  var rowCount: Int { (count + maxColumns - 1) / maxColumns }
+  var columns: Int { min(maxColumns, count) }
   var stepX: CGFloat { card.width + columnGap }
   var stepY: CGFloat { card.height + rowGap }
   var contentHeight: CGFloat { CGFloat(rowCount) * stepY - rowGap }
@@ -33,12 +35,12 @@ struct StackGrid {
     return CGRect(x: card.maxX - width, y: card.maxY - height, width: width, height: height)
   }
   func indices(in row: Int) -> Range<Int> {
-    let end = count - (rowCount - 1 - row) * 3
-    return max(0, end - 3)..<end
+    let end = count - (rowCount - 1 - row) * maxColumns
+    return max(0, end - maxColumns)..<end
   }
   func offset(_ index: Int) -> CGSize {
     let fromEnd = count - 1 - index
-    return CGSize(width: -CGFloat(fromEnd % 3) * stepX, height: -CGFloat(fromEnd / 3) * stepY)
+    return CGSize(width: -CGFloat(fromEnd % maxColumns) * stepX, height: -CGFloat(fromEnd / maxColumns) * stepY)
   }
   var hiddenAbove: CGFloat {
     let excess = max(0, contentHeight - limit)

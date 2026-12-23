@@ -65,15 +65,34 @@ let actionBlue = Color(red: 0.015, green: 0.38, blue: 0.88)
     validateExpansion()
     selected.formIntersection(all.map(\.id))
   }
-  func receive(_ items: [Incoming], phone: Bool) {
+  var groupMacShots = true {
+    didSet { if !groupMacShots { burstID = nil } }
+  }
+  private var burstID: Int?
+  private func endBurst(using shots: [Shot]) {
+    guard let first = groups.first, first.id == burstID else { return }
+    let ids = Set(shots.map(\.id))
+    if first.shots.contains(where: { ids.contains($0.id) }) { burstID = nil }
+  }
+  func receive(_ items: [Incoming], phone: Bool, at now: Date = Date()) {
     guard !items.isEmpty else { return }
     let replaced = Set(items.map { $0.file.url })
     let old = all.filter { replaced.contains($0.file.url) }
     if !old.isEmpty { dismiss(old) }
-    let b = makeBatch(items, phone: phone, receivedAt: Date())
-    if let previous = floating { sendToPill(previous, replacing: true) }
+    var b = makeBatch(items, phone: phone, receivedAt: now)
+    // Only live arrivals can join. A restored record never starts a burst.
+    if !phone, let previous = groups.first, previous.id == burstID,
+      let date = previous.receivedAt, (0...5).contains(now.timeIntervalSince(date)),
+      previous.shots.count + b.shots.count <= History.limit
+    {
+      b.shots += previous.shots
+    } else if let previous = floating {
+      sendToPill(previous, replacing: true)
+    }
+    burstID = groupMacShots && !phone ? b.id : nil
     withAnimation(flow) {
       hot = nil
+      if b.shots.count > items.count { groups.removeFirst() }
       groups.insert(b, at: 0)
       trim()
       if host?.trayHidden != true { announce(b) }
@@ -95,8 +114,7 @@ let actionBlue = Color(red: 0.015, green: 0.38, blue: 0.88)
     }
   }
   func toggleBatch(_ id: Int) {
-    guard mode == 2, filter != 1,
-      groups.contains(where: { $0.id == id && $0.phone && $0.shots.count > 1 })
+    guard mode == 2, lines.contains(where: { $0.id == id && $0.isBatch })
     else { return }
     hot = nil
     pressed = nil
@@ -118,7 +136,8 @@ let actionBlue = Color(red: 0.015, green: 0.38, blue: 0.88)
     if oldCorner != grid(batch).closeCenter { objectWillChange.send() }
   }
   func grid(_ batch: Batch) -> StackGrid {
-    StackGrid(count: batch.shots.count, card: stickyRect(batch), room: room, scrollY: gridScrollY)
+    StackGrid(count: batch.shots.count, card: stickyRect(batch), room: room, scrollY: gridScrollY,
+      maxColumns: batch.phone ? 3 : 2)
   }
   var ack: Task<Void, Never>?
 
@@ -147,10 +166,11 @@ let actionBlue = Color(red: 0.015, green: 0.38, blue: 0.88)
   var lines: [Batch] {
     var result = [Batch]()
     for group in groups where filter == 0 || (filter == 2) == group.phone {
-      if !group.phone, let last = result.last, !last.phone, last.shots.count == 1,
+      if !group.phone, !group.isBatch, let last = result.last, !last.phone, last.shots.count == 1,
         ratio(group.shots[0]) <= 2.2, ratio(last.shots[0]) <= 2.2
       {
         result[result.count - 1].shots += group.shots
+        result[result.count - 1].paired = true
       } else {
         result.append(group)
       }
@@ -212,6 +232,10 @@ let actionBlue = Color(red: 0.015, green: 0.38, blue: 0.88)
   func stickyRect(_ b: Batch) -> CGRect {
     let dock = DockLayout.frame
     if b.shots.count > 1 {
+      if !b.phone {
+        let h = min(149, max(80, 172 / ratio(b.shots[0])))
+        return CGRect(x: dock.maxX - 194, y: dock.minY - 16 - h, width: 172, height: h)
+      }
       // Center the whole offset fan (15 points to the right), leaving room for Collapse.
       return CGRect(x: dock.midX - 7.5 - 39.5, y: dock.minY - 22 - 172, width: 79, height: 172)
     }
@@ -244,6 +268,7 @@ let actionBlue = Color(red: 0.015, green: 0.38, blue: 0.88)
   }
   func tuckAway(_ id: Int) {
     guard id == latestID else { return }
+    if id == burstID { burstID = nil }
     if let current = floating { sendToPill(current, replacing: false) }
     withAnimation(reduced ? .easeOut(duration: 0.1) : .easeInOut(duration: 0.19)) {
       latestID = nil
@@ -268,6 +293,7 @@ let actionBlue = Color(red: 0.015, green: 0.38, blue: 0.88)
   }
   func dropped(_ shots: [Shot], _ operation: NSDragOperation) {
     guard !operation.isEmpty else { return }
+    endBurst(using: shots)
     finishUse(shots)
     if choosing && !selected.isEmpty && Set(shots.map(\.id)) == selected {
       withAnimation(small) { cancelSelection(); hot = nil }
@@ -323,7 +349,9 @@ let actionBlue = Color(red: 0.015, green: 0.38, blue: 0.88)
     host?.closePreview()
     withAnimation(flow) {
       filter = source
-      if unfolded && source != 1 { expandedBatchID = pending?.id }
+      if unfolded, let b = pending, source == 0 || (source == 2) == b.phone {
+        expandedBatchID = b.id
+      }
       mode = 2
       hot = nil
       cancelSelection()
@@ -344,6 +372,7 @@ let actionBlue = Color(red: 0.015, green: 0.38, blue: 0.88)
   }
   func dismiss(_ items: [Shot]) {
     host?.closePreview()
+    endBurst(using: items)
     let gone = Set(items.map { $0.id })
     withAnimation(flow) {
       hot = nil
@@ -384,6 +413,7 @@ let actionBlue = Color(red: 0.015, green: 0.38, blue: 0.88)
   func copy(_ shots: [Shot], board: NSPasteboard? = nil) {
     let board = board ?? clipboard
     guard !shots.isEmpty else { return }
+    endBurst(using: shots)
     let files = shots.map(\.file)
     let change = board.changeCount
     copyTask?.cancel()

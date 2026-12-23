@@ -57,6 +57,11 @@ extension Controller {
     let parent = root.addItem(withTitle: submenu.title, action: nil, keyEquivalent: "")
     parent.submenu = submenu
     parent.toolTip = "Hidden previews stay in the Inbox."
+    let grouping = root.addItem(
+      withTitle: "Group Mac Screenshots", action: #selector(toggleGrouping(_:)), keyEquivalent: "")
+    grouping.target = self
+    grouping.state = model.groupMacShots ? .on : .off
+    grouping.toolTip = "Stack Mac screenshots taken within 5 seconds of each other."
     let finder = root.addItem(
       withTitle: Self.dismissTitle, action: #selector(toggleFinder), keyEquivalent: "")
     finder.target = self
@@ -129,6 +134,12 @@ extension Controller {
     model.theme = theme
     preferences.set(theme.rawValue, forKey: TrayTheme.key)
     sender.menu?.items.forEach { $0.state = $0 === sender ? .on : .off }
+  }
+  static let groupingKey = "groupMacScreenshots"
+  @objc func toggleGrouping(_ sender: NSMenuItem) {
+    model.groupMacShots.toggle()
+    preferences.set(model.groupMacShots, forKey: Self.groupingKey)
+    sender.state = model.groupMacShots ? .on : .off
   }
   @objc func changeDelay(_ sender: NSMenuItem) {
     guard let choice = PreviewDelay(rawValue: sender.tag) else { return }

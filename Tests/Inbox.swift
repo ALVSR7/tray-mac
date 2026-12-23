@@ -73,7 +73,7 @@ import SwiftUI
   let files = try (0..<19).map { n in
     try Checks.fixture(root.appendingPathComponent("strip-\(n).png"), 390, 844, n % 11)
   }
-  let macFixture = try (0..<2).map { i in
+  let macFixture = try (0..<6).map { i in
     try Checks.fixture(root.appendingPathComponent("wide-\(i).png"), 1280, 720, 3 + i)
   }
   func checkAlignment(_ batch: Batch, columns: Int, macEdges: CGRect) {
@@ -100,10 +100,70 @@ import SwiftUI
   await settle()
   precondition(m.mode == 0)
   let history = History(defaults: pref)
+  controller.preferences = pref
+  let time = Date().addingTimeInterval(-60)
+  func macShot(_ n: Int, _ seconds: Double) {
+    m.receive([macFixture[n]], phone: false, at: time.addingTimeInterval(seconds))
+  }
   m.history = history
+  macShot(0, 0)
+  precondition(m.floating?.shots.count == 1)
+  macShot(1, 5)
+  macShot(2, 9)
+  macShot(3, 12)
+  let burst = m.floating!
+  precondition(m.groups.count == 1 && burst.isBatch && !burst.phone)
+  precondition(burst.shots.map(\.file) == Array(macFixture.prefix(4).reversed()).map(\.file))
+  let saved = Model()
+  saved.restore(history.restore())
+  saved.receive([macFixture[4]], phone: false, at: time.addingTimeInterval(13))
+  precondition(saved.groups.map { $0.shots.count } == [1, 4])
+  await settle("mac-stack")
+  let grid = m.grid(burst)
+  precondition(grid.columns == 2 && grid.rowCount == 2 && grid.bounds.minX > 0)
+  m.toggleSpread()
+  await settle("mac-grid")
+  precondition(m.hit(CGPoint(x: grid.bounds.midX, y: grid.bounds.midY)))
+  m.show(1)
+  await settle("mac-expanded")
+  precondition(m.expandedBatchID == burst.id && m.lines.count == 1)
+  try verifyDrag(header(burst), burst.shots)
+  disclosure(burst)
+  await settle("mac-strip")
+  precondition(m.expandedBatchID == nil)
+  click(center(grabs(burst).first { !$0.showHand && $0.shots.count == 4 && $0.bounds.height == 26 }!))
+  macShot(4, 13)
+  await settle()
+  precondition(m.groups.count == 2 && m.confirmed(burst.shots))
+  try Checks.verify(board, burst.shots)
+  m.fold()
+  m.dropped(m.pending!.shots, [])
+  macShot(5, 15)
+  precondition(m.pending!.shots.count == 2)
+  m.dropped(m.pending!.shots, .copy)
+  macShot(0, 16)
+  precondition(m.pending!.shots.count == 1)
+  m.tuckAway(m.pending!.id)
+  macShot(1, 17)
+  precondition(m.pending!.shots.count == 1)
+  macShot(2, 22.01)
+  precondition(m.pending!.shots.count == 1)
+  m.receive([files[0]], phone: true)
+  macShot(3, 23)
+  precondition(m.groups[1].phone && m.pending!.shots.count == 1)
+  let toggle = NSMenuItem()
+  controller.toggleGrouping(toggle)
+  macShot(4, 24)
+  macShot(5, 25)
+  precondition(!pref.bool(forKey: Controller.groupingKey) && m.pending!.shots.count == 1)
+  controller.toggleGrouping(toggle)
+  precondition(pref.bool(forKey: Controller.groupingKey))
+  m.dismiss(m.all)
+  await settle()
+  print("PASS rolling Mac batches, timeout, restore, copy, drag, dismiss, AirDrop boundary and opt-out")
   m.receive(Array(files[0..<2]), phone: true)
   m.receive(Array(files[2..<5]), phone: true)
-  m.receive([macFixture[0]], phone: false)
+  m.receive([macFixture[0]], phone: false, at: Date().addingTimeInterval(-6))
   m.receive([macFixture[1]], phone: false)
   m.receive(Array(files[5..<11]), phone: true)
   let stack = m.stickyRect(m.groups[0])
@@ -125,6 +185,7 @@ import SwiftUI
   await settle("aligned")
   let six = m.groups[0]
   let macPair = m.lines[1]
+  precondition(macPair.paired && !macPair.isBatch)
   let macEdges = grabs(macPair).map { $0.convert($0.bounds, to: nil) }
     .reduce(CGRect.null) { $0.union($1) }
   precondition(abs(macEdges.width - 334) < 1)

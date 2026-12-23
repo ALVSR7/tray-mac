@@ -48,7 +48,7 @@ struct Actions: View {
     )
     let id = items[0].id
     let small = height < 104
-    let scope = items.count > 1 ? "latest AirDrop (\(items.count) images)" : "screenshot"
+    let scope = items.count > 1 ? "latest batch (\(items.count) images)" : "screenshot"
     ZStack(alignment: .topLeading) {
       ZStack {
         if checked {
@@ -291,7 +291,7 @@ struct Gallery: View {
           ScrollView(.vertical) {
             LazyVStack(spacing: 12) {
               ForEach(rows) { row in
-                if row.phone && row.shots.count > 1 {
+                if row.isBatch {
                   InboxBatch(m: m, batch: row, showDivider: row.id != rows.last?.id) { needsScroll in
                     let opening = m.expandedBatchID != row.id
                     let motion = Animation.timingCurve(0.25, 0.1, 0.22, 1, duration: opening ? 0.29 : 0.23)
@@ -447,7 +447,7 @@ private struct Deck: View, Animatable {
     // Keep the original offset stack in place until the unfolding cards cover it.
     let pose = m.stackPose(batch, min(n, 2))
     let destination = layout.offset(n)
-    let level = min(4, (layout.count - 1 - n) / 3)
+    let level = min(4, (layout.count - 1 - n) / layout.maxColumns)
     let lag = CGFloat(level) * 0.09
     let progress = inGrid ? max(0, (travel - lag) / (1 - lag)) : (multiRow ? 0 : travel)
     let p = m.reduced ? (open && (inGrid || !multiRow) ? 1.0 : 0.0) : progress
@@ -489,6 +489,12 @@ private struct Deck: View, Animatable {
       }.accessibilityLabel(open ? "Preview screenshot" : "Expand \(batch.shots.count) screenshots")
         .accessibilityHint(open ? "" : "Drag to copy all screenshots together")
         .accessibilityHidden(!open && !cover)
+      if !batch.phone && cover && !open && !active {
+        Text("\(batch.shots.count)").font(.system(size: 11, weight: .semibold))
+          .foregroundStyle(.white).padding(.horizontal, 6).frame(minWidth: 19, minHeight: 19)
+          .background(.black.opacity(0.64), in: Capsule()).padding(6)
+          .frame(width: w, height: h, alignment: .bottomTrailing).allowsHitTesting(false)
+      }
       if active {
         Actions(m: m, items: batch.shots, width: w, height: h, sticky: batch.id)
       }

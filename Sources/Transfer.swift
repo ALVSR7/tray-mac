@@ -101,4 +101,7 @@ struct Batch: Identifiable {
   let phone: Bool
   var shots: [Shot]
   let receivedAt: Date?
+  // Only set for a layout row that pairs two independent Mac captures.
+  var paired = false
+  var isBatch: Bool { !paired && shots.count > 1 }
 }
