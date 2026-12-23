@@ -2,6 +2,8 @@
 
 Keep Mac screenshots and AirDropped images handy. Copy or drag a whole batch at once.
 
+[![Tray in the bottom-right corner of a Mac desktop, copying an AirDrop batch and dragging recent captures from the tray](docs/tray-tour.webp)](https://github.com/zachpogrob/tray-mac/raw/refs/heads/main/docs/tray-tour.mp4)
+
 ## Install Tray
 
 Requires an Apple silicon Mac running macOS 26 or later.
