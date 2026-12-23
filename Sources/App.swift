@@ -211,7 +211,7 @@ final class TrayPanel: NSPanel {
         if event.type == .keyDown {
           guard event.window === self.tray, !GrabView.dragging, !self.menuOpen else { return event }
           let flags = event.modifierFlags.intersection([.command, .control, .option, .shift])
-          if self.model.choosing && self.model.mode == 2 {
+          if self.model.choosing {
             if flags == .command && event.charactersIgnoringModifiers == "c"
               && !self.model.selected.isEmpty {
               if !event.isARepeat { self.model.copy(self.model.chosen) }
@@ -329,6 +329,8 @@ final class TrayPanel: NSPanel {
     let point = CGPoint(x: p.x, y: size.height - p.y)
     let hit = model.hit(point)
     checkIdle(hovering: hit)
+    let shift = model.choosing && NSEvent.modifierFlags.contains(.shift)
+    if model.shiftHeld != shift { model.shiftHeld = shift }
     if NSEvent.pressedMouseButtons == 0 {
       if tray.ignoresMouseEvents != (!hit) { tray.ignoresMouseEvents = (!hit) }
       if let b = model.floating, !model.unfolded {

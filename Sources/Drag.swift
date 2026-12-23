@@ -5,6 +5,8 @@ final class GrabView: NSView, NSDraggingSource {
   private static var activeSource: GrabView?
   static var dragging: Bool { activeSource != nil }
   var click: () -> Void = {}
+  var modifiedClick: ((Bool) -> Void)?
+  private var modifiers: NSEvent.ModifierFlags = []
   var press: ((Bool) -> Void)?
   var shots: [Shot] = []
   var didDrop: ((NSDragOperation) -> Void)?
@@ -32,12 +34,19 @@ final class GrabView: NSView, NSDraggingSource {
   override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
   override func mouseDown(with e: NSEvent) {
     start = e.locationInWindow
+    modifiers = e.modifierFlags
     press?(true)
   }
   override func mouseUp(with e: NSEvent) {
     press?(false)
-    if start != nil && bounds.contains(convert(e.locationInWindow, from: nil)) { click() }
-    start = nil
+    defer { start = nil }
+    guard start != nil, bounds.contains(convert(e.locationInWindow, from: nil)) else { return }
+    // Use the flags from mouse-down even if Shift was released before the button.
+    if let modifiedClick, !modifiers.intersection([.command, .shift]).isEmpty {
+      modifiedClick(modifiers.contains(.shift))
+    } else {
+      click()
+    }
   }
   override func mouseDragged(with e: NSEvent) {
     guard let p = start, hypot(p.x - e.locationInWindow.x, p.y - e.locationInWindow.y) > 4 else {
@@ -81,6 +90,7 @@ struct Grab: NSViewRepresentable {
   var showHand = false
   var press: ((Bool) -> Void)? = nil
   var drop: ((NSDragOperation) -> Void)? = nil
+  var modifiedClick: ((Bool) -> Void)? = nil
   var action: () -> Void
   func makeNSView(context: Context) -> GrabView {
     let view = GrabView()
@@ -91,6 +101,7 @@ struct Grab: NSViewRepresentable {
   func updateNSView(_ view: GrabView, context: Context) {
     view.showHand = showHand
     view.click = action
+    view.modifiedClick = modifiedClick
     view.shots = shots
     view.press = press
     view.didDrop = drop

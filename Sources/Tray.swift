@@ -86,12 +86,10 @@ struct Actions: View {
           shots: items,
           press: { down in
             withAnimation(.easeOut(duration: 0.095)) { m.pressed = down ? id : nil }
-          }, drop: { m.dropped(items, $0) }
-        ) {
-          if sticky == nil && items.count == 1 && NSEvent.modifierFlags.contains(.command) {
-            m.select(items[0])
-          } else { m.copy(items) }
-        }.accessibilityLabel("Copy " + scope)
+          }, drop: { m.dropped(items, $0) },
+          modifiedClick: sticky == nil && items.count == 1
+            ? { m.select(items[0], extending: $0) } : nil
+        ) { m.copy(items) }.accessibilityLabel("Copy " + scope)
       }.frame(width: width, height: height)
       .offset(y: small ? max(0, edge + diameter + 4 + actionHeight / 2 - height / 2) : 0)
       Button {
@@ -144,6 +142,43 @@ private struct ShotSurface: View {
   }
 }
 
+private struct SelectionDot: View {
+  @ObservedObject var m: Model
+  let shot: Shot
+  let w: CGFloat
+  let h: CGFloat
+  var body: some View {
+    // Keep the hit target clear of Dismiss and Copy even for extreme crops.
+    let inset = min(max(0, (w - h * m.ratio(shot)) / 2), max(0, w / 2 - 32))
+    let top = min(max(0, (h - w / m.ratio(shot)) / 2), max(0, h / 2 - 50))
+    let mark = Group {
+      if m.selected.contains(shot.id) {
+        Image(systemName: "checkmark.circle.fill")
+          .font(.system(size: 19, weight: .semibold))
+          .foregroundStyle(actionBlue).background(.white, in: .circle)
+      } else {
+        Circle().fill(.black.opacity(0.24))
+          .overlay(Circle().strokeBorder(.white, lineWidth: 1.7))
+          .frame(width: 18, height: 18)
+      }
+    }.shadow(color: .black.opacity(0.22), radius: 1, y: 0.5)
+    Group {
+      if m.choosing {
+        mark.frame(width: 32, height: 32).allowsHitTesting(false)
+      } else {
+        mark.opacity(m.hot == shot.id ? 1 : 0)
+          .frame(width: 32, height: 32).contentShape(Rectangle())
+          .overlay {
+            Grab(shots: [shot], drop: { m.dropped([shot], $0) }) { m.select(shot) }
+              .accessibilityLabel("Select screenshot").help("Select screenshot")
+          }
+      }
+    }.padding(.trailing, inset).padding(.top, top)
+      .frame(width: w, height: h, alignment: .topTrailing)
+      .transition(.opacity)
+  }
+}
+
 struct Thumb: View {
   @ObservedObject var m: Model
   let items: [Shot]
@@ -159,9 +194,11 @@ struct Thumb: View {
     ZStack {
       ShotSurface(
         image: shot.preview, w: w, h: h, radius: shot.phone ? min(10, h * 0.056) : 9, active: active,
-        floating: source != 0, selected: selected)
+        floating: source != 0, selected: m.highlighted(shot))
       let payload = selected ? m.chosen : items
-      Grab(shots: payload, drop: { m.dropped(payload, $0) }) {
+      Grab(shots: payload, drop: { m.dropped(payload, $0) },
+        modifiedClick: source == 0 ? { m.select(shot, extending: $0) } : nil
+      ) {
         if source == 3 {
           if items.count > 1 { m.toggleSpread() } else { m.host?.show(shot) }
         } else if source == 0 {
@@ -176,36 +213,7 @@ struct Thumb: View {
             ? (shot.phone ? "iPhone screenshot" : "Mac screenshot")
             : (source == 1 ? "Browse Mac" : "Browse AirDrop"))
       if active && !filmstrip { Actions(m: m, items: items, width: w, height: h, sticky: sticky) }
-      if source == 0 {
-        // Keep the hit target clear of Dismiss and Copy even for extreme crops.
-        let inset = min(max(0, (w - h * m.ratio(shot)) / 2), max(0, w / 2 - 32))
-        let top = min(max(0, (h - w / m.ratio(shot)) / 2), max(0, h / 2 - 50))
-        let mark = Group {
-          if selected {
-            Image(systemName: "checkmark.circle.fill")
-              .font(.system(size: 19, weight: .semibold))
-              .foregroundStyle(actionBlue).background(.white, in: .circle)
-          } else {
-            Circle().fill(.black.opacity(0.24))
-              .overlay(Circle().strokeBorder(.white, lineWidth: 1.7))
-              .frame(width: 18, height: 18)
-          }
-        }.shadow(color: .black.opacity(0.22), radius: 1, y: 0.5)
-        Group {
-          if m.choosing {
-            mark.frame(width: 32, height: 32).allowsHitTesting(false)
-          } else {
-            mark.opacity(m.hot == shot.id ? 1 : 0)
-              .frame(width: 32, height: 32).contentShape(Rectangle())
-              .overlay {
-                Grab(shots: items, drop: { m.dropped(items, $0) }) { m.select(shot) }
-                  .accessibilityLabel("Select screenshot").help("Select screenshot")
-              }
-          }
-        }.padding(.trailing, inset).padding(.top, top)
-          .frame(width: w, height: h, alignment: .topTrailing)
-          .transition(.opacity)
-      }
+      if source == 0 { SelectionDot(m: m, shot: shot, w: w, h: h) }
     }.frame(width: w, height: h).contentShape(Rectangle())
       .onHover { inside in
         withAnimation(m.small) {
@@ -214,6 +222,47 @@ struct Thumb: View {
       }
   }
 }
+private struct SelectionBar: View {
+  @ObservedObject var m: Model
+  var body: some View {
+    let count = m.selected.count
+    HStack(spacing: 6) {
+      VStack(alignment: .leading, spacing: -3) {
+        HStack(spacing: 4) {
+          Text(count == 0 ? "Select screenshots" : "\(count) selected")
+            .font(.system(size: 13, weight: .semibold))
+          if count > 0 {
+            Button {
+              withAnimation(m.small) { m.clearSelection() }
+            } label: {
+              Text("Clear").font(.system(size: 13, weight: .medium))
+                .foregroundStyle(actionBlue).frame(width: 48, height: 26).contentShape(Rectangle())
+            }.buttonStyle(Tactile()).accessibilityLabel("Clear selection").help("Deselect all")
+          }
+        }
+        if m.hidden > 0 {
+          Text("\(m.hidden) hidden").font(.system(size: 11))
+        } else if count == 1 {
+          Text("Shift-click the last shot").font(.system(size: 11)).foregroundStyle(.secondary)
+        }
+      }
+      Spacer(minLength: 0)
+      if count > 0 {
+        Button {
+          m.copy(m.chosen)
+        } label: {
+          let copied = m.confirmed(m.chosen)
+          Label(copied ? "Copied" : "Copy", systemImage: copied ? "checkmark" : "square.on.square")
+            .font(.system(size: 13, weight: .semibold)).frame(width: 91, height: 30)
+            .foregroundStyle(.white).background(actionBlue, in: Capsule())
+            .overlay(Capsule().strokeBorder(.white.opacity(0.18), lineWidth: 0.6))
+            .shadow(color: .black.opacity(0.12), radius: 1.3, y: 1)
+        }.buttonStyle(Tactile()).accessibilityLabel("Copy selected screenshots")
+      }
+    }.lineLimit(1)
+  }
+}
+
 struct Gallery: View {
   @ObservedObject var m: Model
   private var glacier: Bool { m.theme == .glacier }
@@ -319,23 +368,7 @@ struct Gallery: View {
       }
       if m.choosing {
         Divider()
-        HStack {
-          Text("\(m.selected.count) selected" + (m.hidden > 0 ? " · \(m.hidden) hidden" : "")).font(
-            .system(size: 13, weight: .semibold))
-          Spacer()
-          if !m.selected.isEmpty {
-            Button {
-              m.copy(m.chosen)
-            } label: {
-              let copied = m.confirmed(m.chosen)
-              Label(copied ? "Copied" : "Copy", systemImage: copied ? "checkmark" : "square.on.square")
-                .font(.system(size: 13, weight: .semibold)).frame(width: 91, height: 30)
-                .foregroundStyle(.white).background(actionBlue, in: Capsule())
-                .overlay(Capsule().strokeBorder(.white.opacity(0.18), lineWidth: 0.6))
-                .shadow(color: .black.opacity(0.12), radius: 1.3, y: 1)
-            }.buttonStyle(Tactile()).accessibilityLabel("Copy selected screenshots")
-          }
-        }.padding(.leading, 21).padding(.trailing, 13).frame(height: 43)
+        SelectionBar(m: m).padding(.leading, 21).padding(.trailing, 13).frame(height: 43)
       }
     }.frame(width: 360, height: m.panelHeight)
       .glassEffect(glacier ? .identity : .regular, in: .rect(cornerRadius: 26))
@@ -459,7 +492,7 @@ private struct Deck: View, Animatable {
     let y = pose.y * depth * (1 - p) + dy - lift * p * (1 - p)
     let k = 1 + (pose.scale - 1) * depth * (1 - p) + 0.011 * p
     let individual = open && (inGrid || !multiRow)
-    let group = individual ? [s] : batch.shots
+    let group = individual ? (m.selected.contains(s.id) ? m.chosen : [s]) : batch.shots
     let cover = n == 0
     let check = m.confirmed(group)
     let hover = m.hot == s.id
@@ -480,12 +513,14 @@ private struct Deck: View, Animatable {
         .opacity(1 - reveal)
       }
       ShotSurface(
-        image: s.preview, w: w, h: h, radius: radius, active: active || (open && (hover || check)),
-        floating: true
+        image: s.preview, w: w, h: h, radius: radius, active: active || (open && !m.choosing && (hover || check)),
+        floating: true, selected: individual && m.highlighted(s)
       )
       .opacity(reveal)
-      Grab(shots: group, showHand: !open, drop: { m.dropped(group, $0) }) {
-        if open { m.host?.show(s) } else { m.toggleSpread() }
+      Grab(shots: group, showHand: !open, drop: { m.dropped(group, $0) },
+        modifiedClick: individual ? { m.select(s, extending: $0) } : nil
+      ) {
+        if open { m.pick(s) } else { m.toggleSpread() }
       }.accessibilityLabel(open ? "Preview screenshot" : "Expand \(batch.shots.count) screenshots")
         .accessibilityHint(open ? "" : "Drag to copy all screenshots together")
         .accessibilityHidden(!open && !cover)
@@ -498,7 +533,8 @@ private struct Deck: View, Animatable {
       if active {
         Actions(m: m, items: batch.shots, width: w, height: h, sticky: batch.id)
       }
-      if open && (hover || check) {
+      if individual { SelectionDot(m: m, shot: s, w: w, h: h) }
+      if open && !m.choosing && (hover || check) {
         ZStack {
           HStack(spacing: 4) {
             Image(systemName: check ? "checkmark" : "square.on.square").font(
@@ -508,7 +544,9 @@ private struct Deck: View, Animatable {
             .frame(width: min(w, 80), height: 44)
             .shadow(color: .black.opacity(0.18), radius: 3, y: 1).allowsHitTesting(false)
             .overlay {
-              Grab(shots: [s], drop: { m.dropped([s], $0) }) { m.copy([s]) }.accessibilityLabel(
+              Grab(shots: [s], drop: { m.dropped([s], $0) },
+                modifiedClick: { m.select(s, extending: $0) }
+              ) { m.copy([s]) }.accessibilityLabel(
                 "Copy one")
             }
         }.transition(.opacity)
@@ -519,7 +557,7 @@ private struct Deck: View, Animatable {
 
         withAnimation(m.small) { if inside { m.hot = s.id } else if m.hot == s.id { m.hot = nil } }
       }
-      .scaleEffect(k * (open && hover && !m.reduced ? 1.018 : 1))
+      .scaleEffect(k * (open && hover && !m.choosing && !m.reduced ? 1.018 : 1))
       .offset(x: x, y: y)
       .opacity(inGrid ? segment(progress, 0.04, 0.38) : 1)
       .zIndex(Double(-n))
@@ -800,6 +838,16 @@ struct Tray: View {
         Text(message).font(.system(size: 13, weight: .medium)).padding(12).background(
           .regularMaterial, in: Capsule()
         ).padding(.bottom, m.mode == 2 ? m.panelHeight + 85 : 305).allowsHitTesting(false)
+      }
+      if let bar = m.stackBar {
+        SelectionBar(m: m)
+          .padding(.leading, 16).padding(.trailing, 6)
+          .frame(width: bar.width, height: bar.height)
+          .background(.white.opacity(0.30), in: Capsule())
+          .glassEffect(.regular, in: Capsule())
+          .padding(.trailing, DockLayout.frame.maxX - bar.maxX)
+          .padding(.bottom, DockLayout.bottom)
+          .transition(.opacity)
       }
       DockControl(m: m)
     }.padding(.trailing, DockLayout.trailing).frame(

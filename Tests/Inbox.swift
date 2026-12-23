@@ -42,11 +42,11 @@ import SwiftUI
     }
     return title
   }
-  func click(_ point: CGPoint) {
+  func click(_ point: CGPoint, _ flags: NSEvent.ModifierFlags = []) {
     for kind in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
       NSApp.sendEvent(
         NSEvent.mouseEvent(
-          with: kind, location: point, modifierFlags: [],
+          with: kind, location: point, modifierFlags: kind == .leftMouseDown ? flags : [],
           timestamp: ProcessInfo.processInfo.systemUptime,
           windowNumber: window.windowNumber, context: nil, eventNumber: 1, clickCount: 1,
           pressure: 1)!)
@@ -124,7 +124,37 @@ import SwiftUI
   m.toggleSpread()
   await settle("mac-grid")
   precondition(m.hit(CGPoint(x: grid.bounds.midX, y: grid.bounds.midY)))
+  let points = burst.shots.map { shot in
+    center(grabs(burst).first { $0.shots.count == 1 && $0.shots[0].id == shot.id }!)
+  }
+  let change = board.changeCount
+  m.hot = burst.shots[3].id
+  await settle()
+  click(points[3], .shift)
+  precondition(m.choosing && m.selected == [burst.shots[3].id])
+  await settle("shift-first")
+  m.shiftHeld = true
+  m.hot = burst.shots[1].id
+  await settle("shift-preview")
+  precondition(burst.shots.filter(m.highlighted).count == 3 && m.selected.count == 1)
+  click(points[1], .shift)
+  m.shiftHeld = false
+  await settle("shift-stack")
+  precondition(m.chosen.map(\.id) == burst.shots.suffix(3).map(\.id) && board.changeCount == change)
+  let bar = m.stackBar!
+  let clear = CGPoint(x: bar.minX + 108, y: size.height - bar.midY)
+  precondition(m.hit(CGPoint(x: clear.x, y: bar.midY)))
+  click(clear)
+  await settle("shift-stack-cleared")
+  precondition(m.choosing && m.selected.isEmpty && m.pending?.shots.count == 4)
+  click(points[0], .shift)
+  click(points[1], .shift)
+  precondition(m.chosen.map(\.id) == burst.shots.prefix(2).map(\.id))
+  await settle()
+  try verifyDrag(grabs(burst).first { $0.shots.count == 2 }!, m.chosen)
   m.show(1)
+  precondition(!m.choosing && m.selected.isEmpty && m.stackBar == nil)
+  print("PASS Shift-click on Copy, reverse range preview, sticky Clear, fresh anchor and original drag")
   await settle("mac-expanded")
   precondition(m.expandedBatchID == burst.id && m.lines.count == 1)
   try verifyDrag(header(burst), burst.shots)
@@ -192,6 +222,40 @@ import SwiftUI
   checkAlignment(six, columns: 6, macEdges: macEdges)
   let mac = macPair.shots[0]
   let phone = six.shots[1]
+  let places = six.shots.map { shot in
+    center(grabs(six).first { $0.shots.count == 1 && $0.shots[0].id == shot.id }!)
+  }
+  let macPoint = center(grabs(macPair).first { $0.shots.first?.id == mac.id }!)
+  let before = m.all.map(\.id)
+  let stored = pref.data(forKey: History.key)
+  m.hot = mac.id
+  await settle()
+  click(macPoint, .command)
+  await settle("shift-anchor")
+  precondition(m.selected == [mac.id])
+  click(places[2], .shift)
+  await settle("shift-mixed")
+  precondition(m.chosen.map(\.id) == six.shots.suffix(4).map(\.id) + [mac.id])
+  click(places[5], .shift)
+  precondition(m.selected == [mac.id, six.shots[5].id])
+  await settle()
+  click(CGPoint(x: dock.maxX - 360 + 112, y: DockLayout.panelInset + 22))
+  await settle("shift-clear")
+  precondition(m.selected.isEmpty && m.choosing && m.all.map(\.id) == before)
+  precondition(pref.data(forKey: History.key) == stored && m.all.allSatisfy { $0.file.current })
+  click(places[0], .shift)
+  click(places[3], .shift)
+  precondition(m.chosen.map(\.id) == six.shots.prefix(4).map(\.id))
+  m.filter = 1
+  m.select(mac, extending: true)
+  precondition(m.hidden == 4 && m.selected.count == 5)
+  m.clearSelection()
+  m.select(macPair.shots[1], extending: true)
+  precondition(m.chosen.map(\.id) == [macPair.shots[1].id])
+  m.filter = 0
+  m.cancelSelection()
+  await settle()
+  print("PASS Shift-click across sources, shrink, Clear only selection and select again")
   m.hot = mac.id
   await settle("hover-circle")
   let circle = grabs(macPair, circles: true).first { $0.shots.first?.id == mac.id }!
@@ -297,7 +361,13 @@ import SwiftUI
   await settle("eightScroll")
   let last = eight.shots.last!
   try verifyDrag(grabs(eight).first { $0.shots.first?.id == last.id }!, [last])
-  m.choosing = true
+  m.select(eight.shots[1])
+  m.select(last, extending: true)
+  precondition(m.chosen.map(\.id) == eight.shots.dropFirst().map(\.id))
+  m.toggleBatch(eight.id)
+  m.select(six.shots[0], extending: true)
+  precondition(m.chosen.map(\.id) == eight.shots[1...5].map(\.id) + [six.shots[0].id])
+  m.clearSelection()
   m.pick(last)
   precondition(m.chosen.map(\.id) == [last.id])
   m.fold()

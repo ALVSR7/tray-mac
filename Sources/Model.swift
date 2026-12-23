@@ -64,6 +64,7 @@ let actionBlue = Color(red: 0.015, green: 0.38, blue: 0.88)
     }.map { $0 }
     validateExpansion()
     selected.formIntersection(all.map(\.id))
+    updateRangePreview()
   }
   var groupMacShots = true {
     didSet { if !groupMacShots { burstID = nil } }
@@ -124,7 +125,9 @@ let actionBlue = Color(red: 0.015, green: 0.38, blue: 0.88)
   }
   @Published var choosing = false
   @Published var selected = Set<Int>()
-  @Published var hot: Int? = nil
+  @Published var hot: Int? = nil {
+    didSet { updateRangePreview() }
+  }
   @Published var room: CGFloat = size.height
   var canvasHeight: CGFloat { max(size.height, StackGrid.heightLimit(room) + 116) }
   // Keep pointer hit testing in sync without redrawing every card on each scroll event.
@@ -204,7 +207,12 @@ let actionBlue = Color(red: 0.015, green: 0.38, blue: 0.88)
   let fanStyle = 2
   // Arrivals, timeout and file removal can also close the stack.
   @Published var unfolded = false {
-    didSet { if oldValue != unfolded && mode == 0 { host?.syncDismissalMonitoring() } }
+    didSet {
+      if oldValue != unfolded && mode == 0 {
+        if !unfolded && choosing { cancelSelection() }
+        host?.syncDismissalMonitoring()
+      }
+    }
   }
   var hoverAfter: Double = 0
   var alternative: Bool { unfolded && (pending?.shots.count ?? 0) > 1 }
@@ -322,8 +330,14 @@ let actionBlue = Color(red: 0.015, green: 0.38, blue: 0.88)
       return abs(x) < r.width * pose.scale / 2 + 2 && abs(y) < r.height * pose.scale / 2 + 2
     }
   }
+  var stackBar: CGRect? {
+    guard mode == 0, unfolded, choosing else { return nil }
+    let dock = DockLayout.frame
+    return CGRect(x: dock.minX - 296, y: dock.minY, width: 286, height: dock.height)
+  }
   var dockFrame: CGRect { mode == 2 ? DockLayout.collapseFrame : DockLayout.frame }
   func hit(_ p: CGPoint) -> Bool {
+    if let bar = stackBar, Capsule().path(in: bar).contains(p) { return true }
     if Capsule().path(in: dockFrame).contains(p) { return true }
     if let b = floating {
       if alternative {
@@ -383,6 +397,7 @@ let actionBlue = Color(red: 0.015, green: 0.38, blue: 0.88)
       }
       validateExpansion()
       selected.subtract(gone)
+      updateRangePreview()
       history?.save(groups)
       if pending == nil { latestID = nil }
       if (pending?.shots.count ?? 0) < 2 { unfolded = false }
@@ -390,19 +405,59 @@ let actionBlue = Color(red: 0.015, green: 0.38, blue: 0.88)
       if groups.isEmpty { fold() }
     }
   }
+  private var anchor: Int?
+  @Published var shiftHeld = false {
+    didSet { updateRangePreview() }
+  }
+  private var rangePreview: Set<Int>?
+  private func updateRangePreview() {
+    // Resolve the range once per hover change, even in a long, expanded batch.
+    rangePreview = shiftHeld && choosing ? hot.flatMap { range(to: $0) } : nil
+  }
+  private func range(to id: Int) -> Set<Int>? {
+    guard let anchor, selected.contains(anchor) else { return nil }
+    let order: [Shot]
+    if mode == 0 {
+      guard unfolded, let stack = floating else { return nil }
+      order = stack.shots
+    } else {
+      order = lines.flatMap { row in
+        let limit = row.id == expandedBatchID ? row.shots.count : (row.phone ? 6 : 3)
+        return row.shots.prefix(limit)
+      }
+    }
+    guard let a = order.firstIndex(where: { $0.id == anchor }),
+      let b = order.firstIndex(where: { $0.id == id }) else { return nil }
+    return Set(order[min(a, b)...max(a, b)].map(\.id))
+  }
+  func highlighted(_ shot: Shot) -> Bool {
+    (rangePreview ?? selected).contains(shot.id)
+  }
+  func clearSelection() {
+    selected = []
+    anchor = nil
+    rangePreview = nil
+  }
   func cancelSelection() {
     choosing = false
-    selected = []
+    clearSelection()
   }
-  func select(_ s: Shot) {
+  func select(_ s: Shot, extending: Bool = false) {
     withAnimation(small) {
       choosing = true
       hot = nil
-      if !selected.insert(s.id).inserted { selected.remove(s.id) }
+      if extending, let range = range(to: s.id) {
+        selected = range
+      } else if selected.insert(s.id).inserted {
+        anchor = s.id
+      } else {
+        selected.remove(s.id)
+        if anchor == s.id { anchor = chosen.last?.id }
+      }
     }
   }
   func pick(_ s: Shot) {
-    if choosing || NSEvent.modifierFlags.contains(.command) {
+    if choosing {
       select(s)
     } else {
       host?.show(s)
