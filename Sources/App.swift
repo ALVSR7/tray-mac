@@ -76,6 +76,7 @@ final class TrayPanel: NSPanel {
   }
   func applicationDidFinishLaunching(_ notification: Notification) {
     model.theme = TrayTheme.read(preferences)
+    model.autoCopy = preferences.bool(forKey: Self.autoCopyKey)
     model.groupMacShots = preferences.object(forKey: Self.groupingKey) as? Bool ?? true
     model.host = self
     screen = NSScreen.main ?? NSScreen.screens[0]

@@ -57,6 +57,11 @@ extension Controller {
     let parent = root.addItem(withTitle: submenu.title, action: nil, keyEquivalent: "")
     parent.submenu = submenu
     parent.toolTip = "Hidden previews stay in the Inbox."
+    let copy = root.addItem(
+      withTitle: "Auto-Copy", action: #selector(toggleAutoCopy(_:)), keyEquivalent: "")
+    copy.target = self
+    copy.state = model.autoCopy ? .on : .off
+    copy.toolTip = "Copy each new Mac screenshot stack or AirDrop batch, even when Tray is hidden."
     let grouping = root.addItem(
       withTitle: "Group Mac Screenshots", action: #selector(toggleGrouping(_:)), keyEquivalent: "")
     grouping.target = self
@@ -134,6 +139,12 @@ extension Controller {
     model.theme = theme
     preferences.set(theme.rawValue, forKey: TrayTheme.key)
     sender.menu?.items.forEach { $0.state = $0 === sender ? .on : .off }
+  }
+  static let autoCopyKey = "autoCopy"
+  @objc func toggleAutoCopy(_ sender: NSMenuItem) {
+    model.autoCopy.toggle()
+    preferences.set(model.autoCopy, forKey: Self.autoCopyKey)
+    sender.state = model.autoCopy ? .on : .off
   }
   static let groupingKey = "groupMacScreenshots"
   @objc func toggleGrouping(_ sender: NSMenuItem) {

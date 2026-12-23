@@ -524,7 +524,7 @@ private struct Deck: View, Animatable {
       }.accessibilityLabel(open ? "Preview screenshot" : "Expand \(batch.shots.count) screenshots")
         .accessibilityHint(open ? "" : "Drag to copy all screenshots together")
         .accessibilityHidden(!open && !cover)
-      if !batch.phone && cover && !open && !active {
+      if !batch.phone && cover && !open && !active && m.autoCopiedIDs.first != s.id {
         Text("\(batch.shots.count)").font(.system(size: 11, weight: .semibold))
           .foregroundStyle(.white).padding(.horizontal, 6).frame(minWidth: 19, minHeight: 19)
           .background(.black.opacity(0.64), in: Capsule()).padding(6)
@@ -699,6 +699,31 @@ struct ReturnFlight: View {
     }.allowsHitTesting(false).accessibilityHidden(true)
   }
 }
+private struct CopiedPill: View {
+  let batch: Batch
+  let rect: CGRect
+
+  var body: some View {
+    let count = batch.shots.count
+    let image = batch.shots[0].preview.size
+    let fit = min(rect.width / image.width, rect.height / image.height)
+    HStack(spacing: 3) {
+      Image(systemName: "checkmark").font(.system(size: 9, weight: .bold))
+      Text(count == 1 ? "Copied" : "Copied \(count)")
+        .font(.system(size: batch.phone ? 10 : 11, weight: .medium))
+        .lineLimit(1).minimumScaleFactor(0.75)
+    }
+    .foregroundStyle(.white)
+    .padding(.horizontal, batch.phone ? 5 : 7).frame(height: batch.phone ? 19 : 21)
+    .background(.black.opacity(0.66), in: Capsule())
+    .overlay(Capsule().strokeBorder(.white.opacity(0.22), lineWidth: 0.5))
+    .padding(.horizontal, 5).padding(.bottom, 6)
+    .frame(width: max(68, image.width * fit), height: max(30, image.height * fit),
+      alignment: batch.phone ? .bottom : .bottomTrailing)
+    .allowsHitTesting(false)
+  }
+}
+
 struct RecentLayer: View {
   @ObservedObject var m: Model
   var body: some View {
@@ -723,6 +748,12 @@ struct RecentLayer: View {
             Deck(m: m, batch: b, travel: m.unfolded ? 1 : 0)
           } else {
             Thumb(m: m, items: b.shots, w: r.width, h: r.height, source: 3, sticky: b.id)
+          }
+        }
+        .overlay {
+          if !m.unfolded, m.hot != b.shots.first?.id, m.autoCopiedIDs == b.shots.map(\.id) {
+            CopiedPill(batch: b, rect: r)
+              .transition(m.reduced ? .opacity : .opacity.combined(with: .offset(y: 3)))
           }
         }
         .padding(.trailing, 410 - r.maxX)

@@ -99,6 +99,8 @@ let actionBlue = Color(red: 0.015, green: 0.38, blue: 0.88)
       if host?.trayHidden != true { announce(b) }
     }
     history?.save(groups)
+    // Only live arrivals copy. Restored history and tutorial samples stay off the clipboard.
+    if autoCopy { write(b.shots, to: clipboard, automatic: true) }
   }
   @Published var groups: [Batch] = []
   @Published var mode = 0 {  // 0 compact, 2 Inbox
@@ -465,34 +467,67 @@ let actionBlue = Color(red: 0.015, green: 0.38, blue: 0.88)
   }
 
   var clipboard: NSPasteboard = .general
+  @Published private(set) var autoCopiedIDs = [Int]()
+  private var copyingAutomatically = false
+  var autoCopy = false {
+    didSet {
+      // Never sweep shots taken while off into a later automatic copy.
+      if autoCopy && !oldValue { burstID = nil }
+      if !autoCopy {
+        if copyingAutomatically { copyTask?.cancel() }
+        autoCopiedIDs = []
+      }
+    }
+  }
+
   func copy(_ shots: [Shot], board: NSPasteboard? = nil) {
-    let board = board ?? clipboard
     guard !shots.isEmpty else { return }
     endBurst(using: shots)
+    write(shots, to: board ?? clipboard, automatic: false)
+  }
+
+  private func write(_ shots: [Shot], to board: NSPasteboard, automatic: Bool) {
     let files = shots.map(\.file)
     let change = board.changeCount
     copyTask?.cancel()
+    copyingAutomatically = automatic
     copyTask = Task {
-      let result = await Task.detached(priority: .userInitiated) { Transfer.prepare(files) }.value
+      guard !Task.isCancelled else { return }
+      let worker = Task.detached(priority: .userInitiated) { Transfer.prepare(files) }
+      let result = await withTaskCancellationHandler {
+        await worker.value
+      } onCancel: {
+        worker.cancel()
+      }
       guard !Task.isCancelled else { return }
       guard let result, files.allSatisfy(\.current) else {
         warn("Original unavailable. Nothing copied.")
         return
       }
       guard board.changeCount == change else {
-        warn("Clipboard changed. Copy again.")
+        // A newer copy from another app wins, even during a large AirDrop.
+        if !automatic { warn("Clipboard changed. Copy again.") }
         return
       }
-      guard Transfer.write(result, to: board) else {
-        warn("Couldn’t copy. Try again.")
+      guard Transfer.write(result, to: board, ifUnchanged: change) else {
+        if !automatic || board.changeCount == change { warn("Couldn’t copy. Try again.") }
         return
       }
-      finishUse(shots, confirm: true)
+      // Automatic copies acknowledge the write without ending a burst or hiding the preview.
+      if !automatic { finishUse(shots, confirm: true) }
       ack?.cancel()
-      withAnimation(small) { copiedIDs = shots.map(\.id) }
+      let ids = shots.map(\.id)
+      withAnimation(small) {
+        autoCopiedIDs = automatic ? ids : []
+        copiedIDs = automatic ? [] : ids
+      }
       ack = Task {
         try? await Task.sleep(for: .milliseconds(1050))
-        if !Task.isCancelled { withAnimation(small) { copiedIDs = [] } }
+        guard !Task.isCancelled else { return }
+        withAnimation(small) {
+          copiedIDs = []
+          autoCopiedIDs = []
+        }
       }
     }
   }

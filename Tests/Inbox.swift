@@ -106,6 +106,75 @@ import SwiftUI
     m.receive([macFixture[n]], phone: false, at: time.addingTimeInterval(seconds))
   }
   m.history = history
+  func checkAutoCopy() async throws {
+    let before = board.changeCount
+    m.receive([files[0]], phone: true)
+    macShot(0, 0)
+    await settle()
+    let menu = controller.trayMenu()
+    let item = menu.item(withTitle: "Auto-Copy")!
+    func toggle() { menu.performActionForItem(at: menu.index(of: item)) }
+    precondition(!m.autoCopy && item.state == .off && board.changeCount == before)
+    toggle()
+    precondition(pref.bool(forKey: Controller.autoCopyKey))
+    precondition(controller.trayMenu().item(withTitle: "Auto-Copy")?.state == .on)
+    let relaunched = Model()
+    relaunched.clipboard = board
+    relaunched.autoCopy = pref.bool(forKey: Controller.autoCopyKey)
+    relaunched.restore(history.restore())
+    await settle()
+    precondition(board.changeCount == before && relaunched.all.count == 2)
+    print("PASS Auto-Copy starts off, persists, leaves existing history and clipboard alone")
+
+    func verifyArrival(_ count: Int, _ name: String) async throws {
+      await settle(name)
+      let shots = m.floating!.shots
+      precondition(shots.count == count && m.autoCopiedIDs == shots.map(\.id))
+      precondition(m.copiedIDs.isEmpty)
+      try Checks.verify(board, shots)
+    }
+    macShot(1, 1)
+    try await verifyArrival(1, "copy-mac-single")
+    macShot(2, 5)
+    macShot(3, 10)
+    try await verifyArrival(3, "copy-mac-group")
+    macShot(4, 16)
+    try await verifyArrival(1, "copy-mac-next")
+    m.receive([files[1]], phone: true)
+    try await verifyArrival(1, "copy-phone-single")
+    m.receive(Array(files[2...4]), phone: true)
+    try await verifyArrival(3, "copy-phone-group")
+    let batch = m.floating!
+    m.toggleSpread()
+    await settle()
+    precondition(m.unfolded && m.pending?.id == batch.id)
+    m.toggleSpread()
+    await settle("copy-after")
+    precondition(m.autoCopiedIDs.isEmpty && m.pending?.id == batch.id)
+    print("PASS Auto-Copy singles, growing Mac burst, timeout, AirDrop group, full quality and sticky preview")
+
+    // An unrelated newer clipboard write always wins.
+    macShot(5, 17)
+    board.clearContents()
+    board.setString("Keep me", forType: .string)
+    let protected = board.changeCount
+    let stale = Transfer.prepare(batch.shots.map(\.file))!
+    precondition(!Transfer.write(stale, to: board, ifUnchanged: protected - 1))
+    await settle()
+    precondition(board.changeCount == protected && m.notice == nil)
+    m.receive(Array(files[5...7]), phone: true)
+    toggle()
+    await settle()
+    precondition(!pref.bool(forKey: Controller.autoCopyKey) && item.state == .off)
+    precondition(board.changeCount == protected && m.autoCopiedIDs.isEmpty)
+    m.copy(batch.shots)
+    await settle()
+    try Checks.verify(board, batch.shots)
+    m.dismiss(m.all)
+    await settle()
+    print("PASS Auto-Copy yields to a newer clipboard, cancels on disable and preserves manual copy")
+  }
+  try await checkAutoCopy()
   macShot(0, 0)
   precondition(m.floating?.shots.count == 1)
   macShot(1, 5)

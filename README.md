@@ -34,6 +34,7 @@ The command downloads the source, builds Tray on your Mac, and installs it in `~
 
 Click the capsule in the bottom-right corner to reopen recent captures. Hover over a thumbnail and click its circle to select it, then drag the whole selection or press ⌘C. Drag an AirDrop batch by its header.
 
+- **Auto-Copy** is off by default. Turn it on in Tray’s menu bar menu to copy each new Mac screenshot or AirDrop batch, even when Tray is hidden. If you group Mac screenshots, the clipboard updates with the whole stack as it grows.
 - **Chose Later?** Click the stacked rectangles in the menu bar and choose **Set Up Tray…**.
 - **Missing a folder?** Check System Settings → Privacy & Security → Files & Folders → Tray. Retry from setup or choose **Check Folders Again** from the menu bar. You can continue with one available folder.
 - **Close Downloads After AirDrop** is optional and off by default. Turning it on requests permission to control Finder. You can decline and still collect, copy and drag images.

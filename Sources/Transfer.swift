@@ -36,13 +36,15 @@ enum Transfer {
     guard !files.isEmpty else { return nil }
     var items = [Payload]()
     for file in files {
-      guard let item = autoreleasepool(invoking: { object(file) }) else { return nil }
+      guard !Task.isCancelled, let item = autoreleasepool(invoking: { object(file) }) else { return nil }
       items.append(item)
     }
     return items
   }
   @discardableResult
-  @MainActor static func write(_ payloads: [Payload], to board: NSPasteboard) -> Bool {
+  @MainActor static func write(
+    _ payloads: [Payload], to board: NSPasteboard, ifUnchanged change: Int? = nil
+  ) -> Bool {
     var items = [NSPasteboardItem]()
     for p in payloads {
       let item = NSPasteboardItem()
@@ -52,6 +54,8 @@ enum Transfer {
       items.append(item)
     }
     guard !items.isEmpty else { return false }
+    // Building pasteboard items for a large batch can outlast a newer copy in another app.
+    if let change, board.changeCount != change { return false }
     board.clearContents()
     return board.writeObjects(items)
   }
