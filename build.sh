@@ -2,8 +2,8 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 case ${1:-build} in
-  build|install|capture|test) ;;
-  *) echo "Usage: ./build.sh [install|test|capture [--system]]" >&2; exit 2 ;;
+  build|install|update|capture|test) ;;
+  *) echo "Usage: ./build.sh [install|update|test|capture [--system]]" >&2; exit 2 ;;
 esac
 
 if [[ $(uname -s) != Darwin || $(uname -m) != arm64 ]] ||
@@ -57,7 +57,11 @@ cp -R Resources/Tray.icns Resources/Tour "$app/Contents/Resources/"
 xcrun swiftc "${flags[@]}" -O Sources/*.swift -o "$app/Contents/MacOS/Tray"
 codesign --force --sign - "$app"
 codesign --verify --deep --strict "$app"
-if [[ ${1:-} == install ]]; then
+if [[ ${1:-} == update ]]; then
+  xcrun swiftc "${flags[@]}" Sources/UpdatePackage.swift Sources/UpdateInstall.swift \
+    Installer/Upgrade.swift -o "$stage/upgrade"
+  "$stage/upgrade" "$app"
+elif [[ ${1:-} == install ]]; then
   mv -n "$app" "$dest/"
   if [[ -e "$app" ]]; then
     echo "Another install already exists at $dest/Tray.app." >&2

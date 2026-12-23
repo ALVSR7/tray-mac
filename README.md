@@ -26,7 +26,7 @@ The command downloads the source, builds Tray on your Mac, and installs it in `~
 
 - **Missing developer tools?** Run `xcode-select --install` in Terminal. Tray needs Xcode or the Command Line Tools with the macOS 26 SDK or newer.
 - **Already downloaded the source?** If Terminal says `tray-mac` already exists, open Terminal in the Tray source folder and run `bash build.sh install` there.
-- **Tray already installed?** Quit Tray from the menu bar and move the old app out of Applications before installing again. The installer won't overwrite it.
+- **Tray already installed?** Follow [Update Tray](#update-tray) below.
 
 </details>
 
@@ -34,16 +34,13 @@ The command downloads the source, builds Tray on your Mac, and installs it in `~
 
 Click the stacked rectangles in the menu bar and choose **Check for Updates…**. If a release is available, click **Update & Relaunch**. Tray checks GitHub only when you ask. It verifies the signed release and builds it on your Mac using Xcode or Command Line Tools.
 
-**Missing that menu item?** Older versions need one last manual upgrade.
+**Missing that menu item?** Leave Tray running. Open Terminal, paste this line and press **Return**.
 
-1. Choose **Quit Tray** from the menu bar. Move the old Tray app from Applications to your Desktop as a backup.
-2. Paste this line into Terminal and press **Return**. It works even if you deleted the original download.
+```sh
+d=$(mktemp -d) && git clone --depth 1 https://github.com/zachpogrob/tray-mac.git "$d" && bash "$d/build.sh" update
+```
 
-   ```sh
-   d=$(mktemp -d) && git clone --depth 1 https://github.com/zachpogrob/tray-mac.git "$d" && bash "$d/build.sh" install
-   ```
-
-Tray reopens automatically. If macOS asks again, allow access to the folders you want Tray to watch.
+The command builds the new version, closes Tray, backs up the old app and reopens Tray with your settings. You can delete the original source folder. If macOS asks for folder access again, allow the folders you want Tray to watch.
 
 ## Using Tray
 
@@ -67,6 +64,7 @@ AirDrop detection uses transfer metadata and common iPhone filenames in Download
 
 - `bash build.sh` builds a locally signed app in `.build/Tray.app` without installing or launching it.
 - `bash build.sh test` checks file intake, selection, dragging and copying using temporary files and private pasteboards.
+- `bash Tests/upgrade.sh` tests the one-time upgrade and recovery using a disposable app.
 - `bash Tests/updates.sh` checks update verification, rollback and relaunch with a temporary app and a disposable signing key.
 - `bash Tests/welcome.sh` runs the welcome and permission scenarios in a separate test app. Use a test Mac with a logged-in desktop. The tests show windows, use temporary folders and simulate Finder permission responses.
 - `bash build.sh capture` runs a separate screen capture test that may ask for Screen Recording permission. Normal use of Tray doesn't require it.
