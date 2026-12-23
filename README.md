@@ -1,23 +1,38 @@
 # Tray for Mac
 
-Tray keeps Mac screenshots and AirDropped images in reach. Click the capsule in the bottom-right corner to reopen recent captures. Hover over a thumbnail and click its circle to select it, then drag the whole selection or press ⌘C. Drag an AirDrop batch by its header.
+Keep Mac screenshots and AirDropped images handy. Copy or drag a whole batch at once.
 
-## Install from source
+## Install Tray
 
-You'll need an Apple silicon Mac running macOS 26 or later and Xcode or Xcode Command Line Tools with the macOS 26 SDK or newer. If you need the tools, run `xcode-select --install` and finish the installation first.
+Requires an Apple silicon Mac running macOS 26 or later.
 
-Open Terminal in the extracted or cloned source folder and run
+1. Press **⌘ Space**, type **Terminal**, and press **Return**.
+2. Copy the line below, paste it into Terminal, and press **Return**.
 
-```sh
-bash build.sh install
-```
+   ```sh
+   git clone https://github.com/zachpogrob/tray-mac.git && cd tray-mac && bash build.sh install
+   ```
 
-This compiles Tray locally, installs it in `~/Applications`, and opens it. No administrator password is needed for Tray. If you already have Tray, quit it from the menu bar and move the old app aside before installing. The installer won't overwrite it.
+   If your Mac asks to install Apple's **Command Line Tools**, finish installing them, then run the same line again.
 
-## First launch
+3. Tray opens automatically. Click **Set up folder access**, then **Allow** when macOS asks about your screenshot folder and Downloads. If both use Downloads, you'll see just one folder.
 
-Click **Set up folder access**. Allow access to your screenshot folder and Downloads when macOS asks. If screenshots already save to Downloads, you'll see one folder. Choose **Later** to defer setup, then use **Set Up Tray…** from the stacked rectangles in the menu bar.
+The command downloads the source, builds Tray on your Mac, and installs it in `~/Applications`.
 
+<details>
+<summary>Having trouble installing?</summary>
+
+- **Missing developer tools?** Run `xcode-select --install` in Terminal. Tray needs Xcode or the Command Line Tools with the macOS 26 SDK or newer.
+- **Already downloaded the source?** If Terminal says `tray-mac` already exists, open Terminal in the Tray source folder and run `bash build.sh install` there.
+- **Tray already installed?** Quit Tray from the menu bar and move the old app out of Applications before installing again. The installer won't overwrite it.
+
+</details>
+
+## Using Tray
+
+Click the capsule in the bottom-right corner to reopen recent captures. Hover over a thumbnail and click its circle to select it, then drag the whole selection or press ⌘C. Drag an AirDrop batch by its header.
+
+- **Chose Later?** Click the stacked rectangles in the menu bar and choose **Set Up Tray…**.
 - **Missing a folder?** Check System Settings → Privacy & Security → Files & Folders → Tray. Retry from setup or choose **Check Folders Again** from the menu bar. You can continue with one available folder.
 - **Close Downloads After AirDrop** is optional and off by default. Turning it on requests permission to control Finder. You can decline and still collect, copy and drag images.
 - **Two screenshot previews?** Press ⌘⇧5, open Options and turn off Show Floating Thumbnail. You can turn it back on anytime.
