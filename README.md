@@ -56,7 +56,7 @@ The automatic tour uses sample images and leaves your clipboard alone. Click or 
 
 ## Files and privacy
 
-Tray looks for new images while it runs. It stores recent file references locally and leaves originals in place. Copy provides original image data and file URLs. Drag uses the original files. The receiving app decides how to handle them. Removing an item from Tray leaves the file on disk.
+Tray looks for new images while it runs. It stores recent file references locally and leaves originals in place. Copy provides original image data and file URLs. A batch also pastes into a terminal, as the paths of its files. Drag uses the original files. The receiving app decides how to handle them. Removing an item from Tray leaves the file on disk.
 
 AirDrop detection uses transfer metadata and common iPhone filenames in Downloads. Transfers close together may merge, and slow batches can split.
 

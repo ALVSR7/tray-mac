@@ -87,6 +87,14 @@ enum Transfer {
     }
     return items
   }
+  static func paths(_ files: [URL]) -> String {
+    let plain = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "_-./,:@%+=~"))
+    return files.map { url in
+      url.path.unicodeScalars.map { c in
+        plain.contains(c) || !c.isASCII ? String(c) : "\\" + String(c)
+      }.joined()
+    }.joined(separator: " ") + " "
+  }
   @discardableResult
   @MainActor static func write(
     _ payloads: [Payload], to board: NSPasteboard, ifUnchanged change: Int? = nil
@@ -100,6 +108,9 @@ enum Transfer {
       items.append(item)
     }
     guard !items.isEmpty else { return false }
+    // A terminal pastes text only, and takes one image at most. These are the words it would get
+    // from dragging the files in, so a whole batch pastes too. One image alone needs no help.
+    if payloads.count > 1 { items[0].setString(paths(payloads.map(\.file.url)), forType: .string) }
     // Building pasteboard items for a large batch can outlast a newer copy in another app.
     if let change, board.changeCount != change { return false }
     board.clearContents()

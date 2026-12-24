@@ -221,6 +221,11 @@ import UniformTypeIdentifiers
     let copy = m.groups[0].shots + group + [Shot(heic, id: 999, phone: true)]
     precondition(Transfer.write(Transfer.prepare(copy.map(\.file))!, to: board))
     try verify(board, copy)
+    // What a terminal pastes: every file, once, in order. One image alone carries no text.
+    precondition(board.string(forType: .string) == Transfer.paths(copy.map(\.file.url)))
+    precondition(Transfer.paths([URL(fileURLWithPath: "/a b/it's (1) & $x;é.png")]) == "/a\\ b/it\\'s\\ \\(1\\)\\ \\&\\ \\$x\\;é.png ")
+    precondition(Transfer.write(Transfer.prepare([copy[0].file])!, to: board) && board.string(forType: .string) == nil)
+    print("PASS a batch pastes into a terminal as its file paths")
     // Copied never waits for a big photo's PNG, and other apps still get a full-size one.
     for (n, name) in ["big.jpg", "big.heic"].enumerated() {
       let photo = Shot(try fixture(root.appendingPathComponent(name), 3840, 2160, 5), id: 1000 + n, phone: true)
