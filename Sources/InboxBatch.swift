@@ -1,22 +1,22 @@
 import SwiftUI
 
-// Anchor the outer tiles to the same edges as a pair of Mac screenshots.
 private enum PhoneRow {
   static let width = InboxLayout.rowWidth
   static let stripGap: CGFloat = 8
   static let stripWidth = (width - stripGap * 5) / 6
-  static let stripHeight: CGFloat = 107
-  static let tileWidth: CGFloat = 82
-  static let tileHeight: CGFloat = 179
-  static let columnGap = (width - 3 * tileWidth) / 2
-  static let rowGap: CGFloat = 10
-  static let gridHeight = tileHeight * 2 + rowGap
+  // As tall as the tallest photo needs, so a strip of short ones leaves no hole under its title.
+  static func stripHeight(_ rows: [PhotoRow]) -> CGFloat {
+    let ratio = rows.flatMap { row in row.widths.map { $0 / row.height } }.min() ?? 0.46
+    return min(107, max(62, stripWidth / ratio))
+  }
 }
 
-// Reuse the same six views while moving between a strip and the first two grid rows.
+// Reuse the same views while moving between the strip and the first rows of the open group.
 private struct BatchFaces: View, Animatable {
   @ObservedObject var m: Model
   let batch: Batch
+  let frames: [CGRect]  // Where each photo sits once the group is open.
+  let strip: CGFloat
   let toggle: () -> Void
   var progress: CGFloat
   var animatableData: CGFloat {
@@ -29,23 +29,24 @@ private struct BatchFaces: View, Animatable {
   }
   var body: some View {
     // Separate vertically before crossing columns, and reverse that path on collapse.
-    let hasSecondRow = batch.shots.count > 3
-    let p = hasSecondRow ? ease((progress - 0.27) / 0.73) : progress
-    let h = PhoneRow.stripHeight + (PhoneRow.tileHeight - PhoneRow.stripHeight) * p
-    let w = PhoneRow.stripWidth + (PhoneRow.tileWidth - PhoneRow.stripWidth) * p
-    let growth = (PhoneRow.gridHeight - PhoneRow.stripHeight) * progress
-    let nextRow = hasSecondRow ? growth - (h - PhoneRow.stripHeight) : 0
+    let p = (frames.last?.minY ?? 0) > 0 ? ease((progress - 0.27) / 0.73) : progress
     let compact = p < 0.99 || m.expandedBatchID != batch.id
+    let more = batch.shots.count - 6
     ZStack(alignment: .topLeading) {
-      ForEach(Array(batch.shots.prefix(6).enumerated()), id: \.element.id) { index, shot in
-        let x = PhoneRow.stripWidth / 2 + (PhoneRow.stripWidth + PhoneRow.stripGap) * CGFloat(index)
-        let targetX =
-          PhoneRow.tileWidth / 2 + (PhoneRow.tileWidth + PhoneRow.columnGap) * CGFloat(index % 3)
-        let y = index < 3 ? 0 : nextRow
-        Thumb(m: m, items: [shot], w: w, h: h, filmstrip: compact)
+      ForEach(Array(batch.shots.prefix(frames.count).enumerated()), id: \.element.id) { index, shot in
+        // The strip holds six. The rest of the last row comes out from under the sixth.
+        if index < 6 || progress > 0 {
+          let to = frames[index]
+          let x = (PhoneRow.stripWidth + PhoneRow.stripGap) * CGFloat(min(index, 5))
+          let w = PhoneRow.stripWidth + (to.width - PhoneRow.stripWidth) * p
+          let h = strip + (to.height - strip) * p
+          Thumb(
+            m: m, items: [shot], w: w, h: h, filmstrip: compact
+          )
+          .opacity(index < 6 ? 1 : p)
           .overlay(alignment: .bottom) {
-            if index == 5 && batch.shots.count > 6 {
-              Text("+\(batch.shots.count - 6)").font(.system(size: 11, weight: .semibold))
+            if index == 5 && more > 0 {
+              Text("+\(more)").font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(.white).padding(.horizontal, 5).frame(height: 18)
                 .background(.black.opacity(0.64), in: Capsule()).padding(.bottom, 5)
                 .opacity(1 - p)
@@ -57,7 +58,9 @@ private struct BatchFaces: View, Animatable {
                 }
             }
           }
-          .position(x: x + (targetX - x) * p, y: h / 2 + y)
+          .position(x: x + (to.minX - x) * p + w / 2, y: to.minY * progress + h / 2)
+          .zIndex(index < 6 ? 1 : 0)
+        }
       }
     }
   }
@@ -142,6 +145,18 @@ struct InboxBatch: View {
       .frame(width: PhoneRow.width, height: 26)
   }
 
+  private static func frames(_ rows: ArraySlice<PhotoRow>) -> [CGRect] {
+    var y: CGFloat = 0
+    return rows.flatMap { row in
+      var x: CGFloat = 0
+      let placed = row.widths.map { w in
+        defer { x += w + PhotoRows.gap }
+        return CGRect(x: x, y: y, width: w, height: row.height)
+      }
+      y += row.height + PhotoRows.gap
+      return placed
+    }
+  }
   static func age(_ time: Date, at now: Date) -> String {
     let minutes = Int(now.timeIntervalSince(time) / 60)
     if minutes < 1 { return "Just now" }
@@ -152,25 +167,24 @@ struct InboxBatch: View {
 
   var body: some View {
     let available = m.panelHeight - 59 - (m.choosing ? 44 : 0)
-    let expandedHeight = 31 + (count > 3 ? PhoneRow.gridHeight : PhoneRow.tileHeight)
+    let rows = m.photoRows(batch.shots)
+    // The rows that hold the strip's six photos move with it. Any others fade in below.
+    let moving = 1 + (rows.indices.first { n in rows[...n].reduce(0) { $0 + $1.shots.count } >= min(6, count) } ?? 0)
+    let frames = Self.frames(rows.prefix(moving))
+    let strip = PhoneRow.stripHeight(rows)
+    let opened = frames.map(\.maxY).max() ?? strip
+    let expandedHeight = 31 + opened
     VStack(spacing: 0) {
       header.padding(.bottom, 5)
       // Let the scroll view animate one height change, not a relayout on every frame.
-      BatchFaces(m: m, batch: batch, toggle: toggle, progress: open ? 1 : 0)
-        .frame(
-          width: PhoneRow.width,
-          height: open
-            ? (count > 3 ? PhoneRow.gridHeight : PhoneRow.tileHeight) : PhoneRow.stripHeight)
-      if open && count > 6 {
-        LazyVGrid(
-          columns: Array(
-            repeating: GridItem(.fixed(PhoneRow.tileWidth), spacing: PhoneRow.columnGap), count: 3),
-          spacing: PhoneRow.rowGap
-        ) {
-          ForEach(batch.shots.dropFirst(6)) { shot in
-            Thumb(m: m, items: [shot], w: PhoneRow.tileWidth, h: PhoneRow.tileHeight)
-          }
-        }.frame(width: PhoneRow.width).padding(.top, PhoneRow.rowGap).transition(.opacity)
+      BatchFaces(
+        m: m, batch: batch, frames: frames, strip: strip, toggle: toggle, progress: open ? 1 : 0
+      )
+        .frame(width: PhoneRow.width, height: open ? opened : strip)
+      if open && rows.count > moving {
+        VStack(spacing: PhotoRows.gap) {
+          ForEach(rows.dropFirst(moving)) { PhotoRowView(m: m, row: $0) }
+        }.frame(width: PhoneRow.width).padding(.top, PhotoRows.gap).transition(.opacity)
       }
     }
     .frame(maxWidth: .infinity)
@@ -184,7 +198,7 @@ struct InboxBatch: View {
     .overlay(alignment: .bottom) {
       if showDivider {
         Rectangle().fill(.black.opacity(0.10)).frame(width: PhoneRow.width, height: 0.5).offset(
-          y: 7
+          y: 9
         )
         .opacity(open && count >= 4 ? 0 : 1)
       }

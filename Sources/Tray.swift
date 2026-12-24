@@ -107,6 +107,14 @@ struct Actions: View {
       .transition(.opacity)
   }
 }
+// Draws a tile once and moves it as a single picture. Rounding, edging and shadowing every tile
+// again on every frame made the Inbox drop frames while it scrolled.
+private struct Flattened: ViewModifier {
+  let on: Bool
+  @ViewBuilder func body(content: Content) -> some View {
+    if on { content.drawingGroup() } else { content }
+  }
+}
 // Fit the edge to the image. Only extreme crops need extra space behind the controls.
 private struct ShotSurface: View {
   let image: NSImage
@@ -132,11 +140,13 @@ private struct ShotSurface: View {
         if selected { shape.strokeBorder(actionBlue, lineWidth: 2) }
       }
       .compositingGroup()
-      .shadow(color: .black.opacity(floating ? 0.15 : 0.10), radius: 0.8, y: 0.5)
+      .shadow(color: .black.opacity(floating ? 0.15 : 0), radius: floating ? 0.8 : 0, y: 0.5)
+      // One shadow in the Inbox, where every tile is redrawn as the list moves.
       .shadow(
-        color: .black.opacity(floating ? 0.16 : 0.065), radius: floating ? 5 : 2,
-        y: floating ? 2 : 1
+        color: .black.opacity(floating ? 0.16 : 0.13), radius: floating ? 5 : 1.6,
+        y: floating ? 2 : 0.8
       )
+      .modifier(Flattened(on: !floating))
       .frame(width: w, height: h)
       .allowsHitTesting(false).accessibilityHidden(true)
   }
@@ -200,7 +210,7 @@ struct Thumb: View {
         modifiedClick: source == 0 ? { m.select(shot, extending: $0) } : nil
       ) {
         if source == 3 {
-          if items.count > 1 { m.toggleSpread() } else { m.host?.show(shot) }
+          if items.count > 1 { m.toggleSpread() } else { m.host?.toggle(shot) }
         } else if source == 0 {
           m.pick(shot)
         } else {
@@ -212,14 +222,12 @@ struct Thumb: View {
           : source == 0
             ? (shot.phone ? "iPhone screenshot" : "Mac screenshot")
             : (source == 1 ? "Browse Mac" : "Browse AirDrop"))
+      .accessibilityAction(named: "Select") { if source == 0 { m.select(shot) } }
       if active && !filmstrip { Actions(m: m, items: items, width: w, height: h, sticky: sticky) }
-      if source == 0 { SelectionDot(m: m, shot: shot, w: w, h: h) }
+      // Only where it shows. An unseen circle on every tile made opening and scrolling slower.
+      if source == 0 && (m.choosing || m.hot == shot.id) { SelectionDot(m: m, shot: shot, w: w, h: h) }
     }.frame(width: w, height: h).contentShape(Rectangle())
-      .onHover { inside in
-        withAnimation(m.small) {
-          if inside { m.hot = shot.id } else if m.hot == shot.id { m.hot = nil }
-        }
-      }
+      .onHover { m.point(shot.id, $0) }
   }
 }
 private struct SelectionBar: View {
@@ -265,6 +273,9 @@ private struct SelectionBar: View {
 
 struct Gallery: View {
   @ObservedObject var m: Model
+  @State private var overSelect = false
+  // How far the top edge has faded in, from 0 at rest to 1 once the list has moved a little.
+  @State private var topFade: CGFloat = 0
   private var glacier: Bool { m.theme == .glacier }
   func tab(_ title: String, _ source: Int) -> some View {
     Button {
@@ -325,12 +336,17 @@ struct Gallery: View {
             }
           }
         } label: {
-          Text(m.choosing ? "Done" : "Select").font(.system(size: 13, weight: glacier ? .semibold : .medium))
+          Text(m.choosing ? "Done" : "Select").font(.system(size: 12.5, weight: .semibold))
             .foregroundStyle(
-              m.choosing ? Color(red: 0.01, green: 0.20, blue: 0.53) : (glacier ? GlacierGel.ink : .black.opacity(0.78))
-            ).padding(.horizontal, 5).frame(height: 29)
+              m.choosing ? Color(red: 0.01, green: 0.20, blue: 0.53) : (glacier ? GlacierGel.ink : .black.opacity(0.84))
+            )
+            // As tall as the tabs beside it, and as wide for either word.
+            .frame(width: 66, height: 32)
+            .background((glacier ? GlacierGel.ink : .black).opacity(overSelect ? 0.14 : 0.07), in: Capsule())
+            .contentShape(Capsule())
         }.buttonStyle(Tactile())
-      }.padding(.horizontal, 19).frame(height: 59)
+          .onHover { inside in withAnimation(.easeOut(duration: 0.12)) { overSelect = inside } }
+      }.padding(.leading, 19).padding(.trailing, 13).frame(height: 59)
       let rows = m.lines
       if rows.isEmpty {
         Text("No screenshots yet").font(.system(size: 14)).foregroundStyle(.secondary).frame(
@@ -338,7 +354,8 @@ struct Gallery: View {
       } else {
         ScrollViewReader { reader in
           ScrollView(.vertical) {
-            LazyVStack(spacing: 12) {
+            // Built once when the Inbox opens. Building rows as they scroll in made the list stutter.
+            VStack(spacing: PhotoRows.gap) {
               ForEach(rows) { row in
                 if row.isBatch {
                   InboxBatch(m: m, batch: row, showDivider: row.id != rows.last?.id) { needsScroll in
@@ -351,28 +368,52 @@ struct Gallery: View {
                       }
                     }
                   }
+                  .padding(.top, row.id == rows.first?.id ? 0 : 6).padding(.bottom, 6)
+                } else if row.phone {
+                  ForEach(m.photoRows(row.shots)) { PhotoRowView(m: m, row: $0) }
                 } else {
                   line(row)
                 }
               }
-            }.padding(.top, 3).padding(.bottom, 16).padding(.horizontal, 10)
+            }.padding(.top, 3).padding(.bottom, 14).padding(.horizontal, 10)
           }
-        }.id(m.filter)
+          .onScrollGeometryChange(for: CGFloat.self) { g in
+            // Settles at 1, so only the first few points of a scroll update anything.
+            min(1, max(0, (g.contentOffset.y + g.contentInsets.top) / 20))
+          } action: { _, now in
+            topFade = now
+          }
           .mask {
             VStack(spacing: 0) {
+              LinearGradient(
+                stops: [
+                  .init(color: .black.opacity(1 - topFade), location: 0),
+                  .init(color: .black.opacity(1 - topFade * 0.55), location: 0.45),
+                  .init(color: .black, location: 1),
+                ], startPoint: .top, endPoint: .bottom
+              ).frame(height: 22)
               Color.black
-              LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(
-                height: 12)
             }
           }
+          .onScrollPhaseChange { _, phase in m.scrolling = phase != .idle }
+          .onDisappear { m.scrolling = false }
+        }.id(m.filter)
       }
       if m.choosing {
         Divider()
         SelectionBar(m: m).padding(.leading, 21).padding(.trailing, 13).frame(height: 43)
       }
     }.frame(width: 360, height: m.panelHeight)
-      .glassEffect(glacier ? .identity : .regular, in: .rect(cornerRadius: 26))
-      .background { if glacier { GlacierPanel() } }
+      // The list runs to the edge of the panel and follows its corners.
+      .clipShape(.rect(cornerRadius: 26, style: .continuous))
+      // Behind the list, never around it: glass that holds the list is worked out again on every frame.
+      .background {
+        if glacier {
+          GlacierPanel()
+        } else {
+          Color.clear.glassEffect(.regular, in: .rect(cornerRadius: 26))
+        }
+      }
   }
 }
 private struct Miniatures: View {

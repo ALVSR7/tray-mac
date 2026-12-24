@@ -101,10 +101,12 @@ struct History {
   }
 }
 struct Batch: Identifiable {
-  let id: Int
+  var id: Int
   let phone: Bool
   var shots: [Shot]
   let receivedAt: Date?
-  // A pair of Mac tiles shares a row, never a copy or drag action.
-  var isBatch: Bool { phone && shots.count > 1 }
+  // Inbox rows only: AirDrops of one photo each, shown together.
+  var loose = false
+  // Mac tiles and single photos share a row, never a copy or drag action.
+  var isBatch: Bool { phone && shots.count > 1 && !loose }
 }

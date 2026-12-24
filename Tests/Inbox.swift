@@ -349,6 +349,8 @@ import SwiftUI
   sources[1].didDrop?(.copy)
   precondition(!m.choosing && m.selected.isEmpty && m.mode == 2)
   await settle()
+  m.hot = phone.id
+  await settle()
   let stripCircle = grabs(six, circles: true).first { $0.shots.first?.id == phone.id }!
   click(center(stripCircle))
   precondition(m.choosing && m.selected == [phone.id])
@@ -360,8 +362,11 @@ import SwiftUI
   print("PASS Mac and compact AirDrop circles, mixed drag from either tile, cancel, Copy and drop")
   disclosure(six)
   await settle("aligned-expanded")
-  checkAlignment(six, columns: 3, macEdges: macEdges)
-  print("PASS six-wide strip and both expanded rows align to paired Mac screenshots")
+  let opened = grabs(six).filter { $0.shots.count == 1 }.map { $0.convert($0.bounds, to: nil) }
+  let topRow = opened.filter { abs($0.midY - opened.map(\.midY).max()!) < 1 }.sorted { $0.minX < $1.minX }
+  precondition(abs(topRow[0].minX - macEdges.minX) < 1 && abs(topRow.last!.maxX - macEdges.maxX) < 1)
+  precondition(zip(topRow, topRow.dropFirst()).allSatisfy { abs($1.minX - $0.maxX - PhotoRows.gap) < 0.6 })
+  print("PASS six-wide strip and the opened rows align to paired Mac screenshots, with even gaps")
   // Switch tabs independently of removing the two temporary Mac files.
   m.filter = 2
   await settle()

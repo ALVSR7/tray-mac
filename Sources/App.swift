@@ -59,6 +59,9 @@ final class TrayPanel: NSPanel {
   var blocked = Set<URL>()
   var generation = 0
   var peekTask: Task<Void, Never>?
+  // The image that is open, or still loading, in the large preview.
+  private(set) var previewFile: Original?
+  private var lastClick = (file: Original?.none, time: -Double.infinity)
   func panel<V: View>(_ s: CGSize, _ view: V) -> TrayPanel {
     let w = TrayPanel(
       contentRect: CGRect(origin: .zero, size: s), styleMask: [.borderless, .nonactivatingPanel],
@@ -353,11 +356,22 @@ final class TrayPanel: NSPanel {
     peekTask?.cancel()
     preview?.orderOut(nil)
     preview = nil
+    previewFile = nil
+  }
+  // A click opens, the next one closes. Fast repeats count as one click, so nothing flickers.
+  func toggle(_ shot: Shot) {
+    let now = CACurrentMediaTime()
+    let repeated = lastClick.file == shot.file && now - lastClick.time < 0.35
+    lastClick = (shot.file, now)
+    guard !repeated else { return }
+    if previewFile == shot.file { closePreview() } else { show(shot) }
   }
   func show(_ shot: Shot) {
-    guard !trayHidden else { return }
-    closePreview()
     let file = shot.file
+    // Already open, or on its way.
+    guard !trayHidden, previewFile != file else { return }
+    peekTask?.cancel()
+    previewFile = file
     let f = screen.visibleFrame
     let limit = Int(max(f.height, f.width) * screen.backingScaleFactor)
     peekTask = Task { [self] in
@@ -365,6 +379,7 @@ final class TrayPanel: NSPanel {
         .value
       guard !Task.isCancelled else { return }
       guard let large else {
+        closePreview()
         model.warn("Original unavailable")
         return
       }
@@ -373,8 +388,13 @@ final class TrayPanel: NSPanel {
       let s = CGSize(width: im.size.width * k + 12, height: im.size.height * k + 12)
       let w = panel(s, Peek(image: im) { [weak self] in self?.closePreview() })
       w.setFrameOrigin(CGPoint(x: f.midX - s.width / 2, y: f.midY - s.height / 2))
+      #if TESTS
+        w.setFrameOrigin(CGPoint(x: -9000, y: -9000))
+      #endif
       w.hasShadow = true
       w.orderFrontRegardless()
+      // Another photo stays up until this one is ready, so switching never flashes empty.
+      preview?.orderOut(nil)
       preview = w
     }
   }

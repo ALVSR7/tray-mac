@@ -117,6 +117,23 @@ let actionBlue = Color(red: 0.015, green: 0.38, blue: 0.88)
     didSet { updateRangePreview() }
   }
   @Published var room: CGFloat = size.height
+  // While the list scrolls, photos pass under a still pointer. Lighting each one up would redraw
+  // every tile, so the one under the pointer waits until the list stops.
+  private var pointed: Int?
+  var scrolling = false {
+    didSet {
+      guard scrolling != oldValue else { return }
+      let next = scrolling ? nil : pointed
+      if hot != next { withAnimation(small) { hot = next } }
+    }
+  }
+  func point(_ id: Int, _ inside: Bool) {
+    if inside { pointed = id } else if pointed == id { pointed = nil }
+    guard !scrolling else { return }
+    withAnimation(small) { if inside { hot = id } else if hot == id { hot = nil } }
+  }
+  // The file in the large preview, so its thumbnail can offer to stop it.
+  @Published var opened: Original?
   var canvasHeight: CGFloat { max(size.height, StackGrid.heightLimit(room) + 116) }
   // Keep pointer hit testing in sync without redrawing every card on each scroll event.
   private var gridScrollY: CGFloat?
@@ -147,12 +164,13 @@ let actionBlue = Color(red: 0.015, green: 0.38, blue: 0.88)
   }
   func tileSize(_ shot: Shot, count: Int) -> CGSize {
     let r = ratio(shot)
-    let limitW: CGFloat = shot.phone ? 92 : count > 1 ? InboxLayout.macWidth : (r > 2.2 ? 321 : 277)
-    let limitH: CGFloat = shot.phone ? 181 : (r < 0.85 ? 209 : 177)
+    let limitW: CGFloat = count > 1 ? InboxLayout.macWidth : (r > 2.2 ? 321 : 277)
+    let limitH: CGFloat = r < 0.85 ? 209 : 177
     let height = min(limitH, limitW / r)
     return CGSize(width: max(72, height * r), height: max(78, height))
   }
-  // Keep the intake boundary for AirDrops even if two transfers arrive back to back.
+  // Keep the intake boundary for AirDrops even if two transfers arrive back to back. Photos sent
+  // one at a time have no header to keep, so neighbors fill rows of three.
   var lines: [Batch] {
     var result = [Batch]()
     for group in groups where filter == 0 || (filter == 2) == group.phone {
@@ -160,6 +178,13 @@ let actionBlue = Color(red: 0.015, green: 0.38, blue: 0.88)
         ratio(group.shots[0]) <= 2.2, ratio(last.shots[0]) <= 2.2
       {
         result[result.count - 1].shots += group.shots
+      } else if group.phone, group.shots.count == 1, let last = result.last, last.phone,
+        last.loose || last.shots.count == 1
+      {
+        // The oldest photo names the row, so a new arrival slides in without rebuilding it.
+        result[result.count - 1].shots += group.shots
+        result[result.count - 1].loose = true
+        result[result.count - 1].id = group.id
       } else {
         result.append(group)
       }
@@ -401,7 +426,7 @@ let actionBlue = Color(red: 0.015, green: 0.38, blue: 0.88)
       order = stack.shots
     } else {
       order = lines.flatMap { row in
-        let limit = row.id == expandedBatchID ? row.shots.count : (row.phone ? 6 : 2)
+        let limit = row.isBatch && row.id != expandedBatchID ? 6 : row.shots.count
         return row.shots.prefix(limit)
       }
     }
@@ -439,7 +464,7 @@ let actionBlue = Color(red: 0.015, green: 0.38, blue: 0.88)
     if choosing {
       select(s)
     } else {
-      host?.show(s)
+      host?.toggle(s)
     }
   }
 
