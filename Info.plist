@@ -7,7 +7,7 @@
 <key>CFBundleIconFile</key><string>Tray.icns</string>
 <key>CFBundleIdentifier</key><string>local.zach.ScreenshotTray</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleVersion</key><string>5</string>
+<key>CFBundleVersion</key><string>6</string>
 <key>LSMinimumSystemVersion</key><string>26.0</string>
 <key>LSUIElement</key><true/>
 <key>NSHighResolutionCapable</key><true/>
@@ -15,5 +15,5 @@
 <key>NSDocumentsFolderUsageDescription</key><string>Show new screenshots when Documents is your screenshot folder. Originals stay in place.</string>
 <key>NSAppleEventsUsageDescription</key><string>Close the new Downloads window when Finder reveals an AirDrop. Your files stay in Downloads.</string>
 <key>NSDownloadsFolderUsageDescription</key><string>Show new screenshots and AirDropped images saved in Downloads. Originals stay in place.</string>
-<key>CFBundleShortVersionString</key><string>1.1</string>
+<key>CFBundleShortVersionString</key><string>1.1.1</string>
 </dict></plist>

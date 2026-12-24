@@ -4,15 +4,14 @@ import SwiftUI
 // The first row can be short. The last row always contains the newest items.
 struct StackGrid {
   let count: Int
-  let maxColumns: Int
+  let maxColumns = 3
   let card: CGRect
   let limit: CGFloat
   let scrollY: CGFloat?
   let columnGap: CGFloat = 14
   let rowGap: CGFloat = 12
 
-  init(count: Int, card: CGRect, room: CGFloat, scrollY: CGFloat? = nil, maxColumns: Int = 3) {
-    self.maxColumns = maxColumns
+  init(count: Int, card: CGRect, room: CGFloat, scrollY: CGFloat? = nil) {
     self.count = count
     self.card = card
     self.scrollY = scrollY

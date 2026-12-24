@@ -150,60 +150,27 @@ struct InboxBatch: View {
     return time.formatted(.dateTime.month(.abbreviated).day())
   }
 
-  private var macFaces: some View {
-    let columns = open ? 2 : min(3, count)
-    let gap = InboxLayout.macGap
-    let width = (InboxLayout.rowWidth - gap * CGFloat(columns - 1)) / CGFloat(columns)
-    return LazyVGrid(
-      columns: Array(repeating: GridItem(.fixed(width), spacing: gap), count: columns), spacing: gap
-    ) {
-      ForEach(batch.shots.prefix(open ? count : columns)) { shot in
-        let h = open ? m.tileSize(shot, count: count).height : min(88, max(60, width / m.ratio(shot)))
-        Thumb(m: m, items: [shot], w: width, h: h, filmstrip: !open)
-          .overlay(alignment: .bottomTrailing) {
-            if !open && count > columns && shot.id == batch.shots[columns - 1].id {
-              Text("+\(count - columns)").font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(.white).padding(.horizontal, 5).frame(height: 18)
-                .background(.black.opacity(0.64), in: Capsule()).padding(4)
-                .overlay {
-                  if !m.choosing {
-                    Grab(shots: batch.shots, drop: { m.dropped(batch.shots, $0) }, action: toggle)
-                      .accessibilityLabel("Show all \(count) screenshots")
-                  }
-                }
-            }
-          }
-      }
-    }.frame(width: InboxLayout.rowWidth)
-  }
-
   var body: some View {
     let available = m.panelHeight - 59 - (m.choosing ? 44 : 0)
-    let expandedHeight = 31 + (batch.phone
-      ? (count > 3 ? PhoneRow.gridHeight : PhoneRow.tileHeight)
-      : CGFloat((count + 1) / 2) * 187)
+    let expandedHeight = 31 + (count > 3 ? PhoneRow.gridHeight : PhoneRow.tileHeight)
     VStack(spacing: 0) {
       header.padding(.bottom, 5)
-      if batch.phone {
-        // Let the scroll view animate one height change, not a relayout on every frame.
-        BatchFaces(m: m, batch: batch, toggle: toggle, progress: open ? 1 : 0)
-          .frame(
-            width: PhoneRow.width,
-            height: open
-              ? (count > 3 ? PhoneRow.gridHeight : PhoneRow.tileHeight) : PhoneRow.stripHeight)
-        if open && count > 6 {
-          LazyVGrid(
-            columns: Array(
-              repeating: GridItem(.fixed(PhoneRow.tileWidth), spacing: PhoneRow.columnGap), count: 3),
-            spacing: PhoneRow.rowGap
-          ) {
-            ForEach(batch.shots.dropFirst(6)) { shot in
-              Thumb(m: m, items: [shot], w: PhoneRow.tileWidth, h: PhoneRow.tileHeight)
-            }
-          }.frame(width: PhoneRow.width).padding(.top, PhoneRow.rowGap).transition(.opacity)
-        }
-      } else {
-        macFaces
+      // Let the scroll view animate one height change, not a relayout on every frame.
+      BatchFaces(m: m, batch: batch, toggle: toggle, progress: open ? 1 : 0)
+        .frame(
+          width: PhoneRow.width,
+          height: open
+            ? (count > 3 ? PhoneRow.gridHeight : PhoneRow.tileHeight) : PhoneRow.stripHeight)
+      if open && count > 6 {
+        LazyVGrid(
+          columns: Array(
+            repeating: GridItem(.fixed(PhoneRow.tileWidth), spacing: PhoneRow.columnGap), count: 3),
+          spacing: PhoneRow.rowGap
+        ) {
+          ForEach(batch.shots.dropFirst(6)) { shot in
+            Thumb(m: m, items: [shot], w: PhoneRow.tileWidth, h: PhoneRow.tileHeight)
+          }
+        }.frame(width: PhoneRow.width).padding(.top, PhoneRow.rowGap).transition(.opacity)
       }
     }
     .frame(maxWidth: .infinity)

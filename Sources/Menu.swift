@@ -66,12 +66,7 @@ extension Controller {
       withTitle: "Auto-Copy", action: #selector(toggleAutoCopy(_:)), keyEquivalent: "")
     copy.target = self
     copy.state = model.autoCopy ? .on : .off
-    copy.toolTip = "Copy each new Mac screenshot stack or AirDrop batch, even when Tray is hidden."
-    let grouping = root.addItem(
-      withTitle: "Group Mac Screenshots", action: #selector(toggleGrouping(_:)), keyEquivalent: "")
-    grouping.target = self
-    grouping.state = model.groupMacShots ? .on : .off
-    grouping.toolTip = "Stack Mac screenshots taken within 5 seconds of each other."
+    copy.toolTip = "Copy only the latest Mac screenshot or the whole AirDrop batch, even when Tray is hidden."
     let finder = root.addItem(
       withTitle: Self.dismissTitle, action: #selector(toggleFinder), keyEquivalent: "")
     finder.target = self
@@ -150,12 +145,6 @@ extension Controller {
     model.autoCopy.toggle()
     preferences.set(model.autoCopy, forKey: Self.autoCopyKey)
     sender.state = model.autoCopy ? .on : .off
-  }
-  static let groupingKey = "groupMacScreenshots"
-  @objc func toggleGrouping(_ sender: NSMenuItem) {
-    model.groupMacShots.toggle()
-    preferences.set(model.groupMacShots, forKey: Self.groupingKey)
-    sender.state = model.groupMacShots ? .on : .off
   }
   @objc func changeDelay(_ sender: NSMenuItem) {
     guard let choice = PreviewDelay(rawValue: sender.tag) else { return }

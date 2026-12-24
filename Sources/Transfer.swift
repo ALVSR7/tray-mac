@@ -105,7 +105,6 @@ struct Batch: Identifiable {
   let phone: Bool
   var shots: [Shot]
   let receivedAt: Date?
-  // Only set for a layout row that pairs two independent Mac captures.
-  var paired = false
-  var isBatch: Bool { !paired && shots.count > 1 }
+  // A pair of Mac tiles shares a row, never a copy or drag action.
+  var isBatch: Bool { phone && shots.count > 1 }
 }

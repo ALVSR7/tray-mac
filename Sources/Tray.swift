@@ -48,7 +48,7 @@ struct Actions: View {
     )
     let id = items[0].id
     let small = height < 104
-    let scope = items.count > 1 ? "latest batch (\(items.count) images)" : "screenshot"
+    let scope = items.count > 1 ? "latest AirDrop (\(items.count) images)" : "screenshot"
     ZStack(alignment: .topLeading) {
       ZStack {
         if checked {
@@ -524,12 +524,6 @@ private struct Deck: View, Animatable {
       }.accessibilityLabel(open ? "Preview screenshot" : "Expand \(batch.shots.count) screenshots")
         .accessibilityHint(open ? "" : "Drag to copy all screenshots together")
         .accessibilityHidden(!open && !cover)
-      if !batch.phone && cover && !open && !active && m.autoCopiedIDs.first != s.id {
-        Text("\(batch.shots.count)").font(.system(size: 11, weight: .semibold))
-          .foregroundStyle(.white).padding(.horizontal, 6).frame(minWidth: 19, minHeight: 19)
-          .background(.black.opacity(0.64), in: Capsule()).padding(6)
-          .frame(width: w, height: h, alignment: .bottomTrailing).allowsHitTesting(false)
-      }
       if active {
         Actions(m: m, items: batch.shots, width: w, height: h, sticky: batch.id)
       }
