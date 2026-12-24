@@ -56,7 +56,7 @@ The automatic tour uses sample images and leaves your clipboard alone. Click or 
 
 ## Files and privacy
 
-Tray looks for new images while it runs. It stores recent file references locally and leaves originals in place. Copy provides original image data and file URLs. Drag uses the original files. The receiving app decides how to handle them. Right-click any image to open it, copy it, show it in Finder, or remove it from Tray without touching the file. **Move to Trash** moves the original to the macOS Trash. Both can be undone for a few seconds.
+Tray looks for new images while it runs. It stores recent file references locally and leaves originals in place. Copy provides original image data and file URLs. Drag uses the original files. The receiving app decides how to handle them. Right-click any image to open it, copy it, show it in Finder, or remove it from Tray without touching the file. **Move to Trash**, in the menu or beside Copy when images are selected, moves the original to the macOS Trash. Both can be undone for a few seconds.
 
 AirDrop detection uses transfer metadata and common iPhone filenames in Downloads. Transfers close together may merge, and slow batches can split.
 

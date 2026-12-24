@@ -90,6 +90,9 @@ let actionBlue = Color(red: 0.015, green: 0.38, blue: 0.88)
     try FileManager.default.trashItem(at: url, resultingItemURL: &place)
     return place as URL?
   }
+  static func trashLabel(_ items: [Shot]) -> String {
+    items.count == 1 ? "Move to Trash" : "Move \(items.count) images to Trash"
+  }
   private func undone(_ t: Trashed) -> [Batch] {
     let known = Set(t.before.map(\.id))
     let keep = Set(all.map(\.id)).union(t.items.map(\.shot.id))
@@ -130,6 +133,7 @@ let actionBlue = Color(red: 0.015, green: 0.38, blue: 0.88)
         return
       }
       dismiss(gone)
+      if choosing && selected.isEmpty { withAnimation(small) { cancelSelection() } }
       let count = max(items.count, gone.count)
       let failed = shots.count - gone.count
       announce(
@@ -437,7 +441,7 @@ let actionBlue = Color(red: 0.015, green: 0.38, blue: 0.88)
   var stackBar: CGRect? {
     guard mode == 0, unfolded, choosing else { return nil }
     let dock = DockLayout.frame
-    return CGRect(x: dock.minX - 296, y: dock.minY, width: 286, height: dock.height)
+    return CGRect(x: dock.minX - 314, y: dock.minY, width: 304, height: dock.height)
   }
   var dockFrame: CGRect { mode == 2 ? DockLayout.collapseFrame : DockLayout.frame }
   func hit(_ p: CGPoint) -> Bool {

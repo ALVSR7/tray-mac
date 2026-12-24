@@ -196,6 +196,50 @@ import SwiftUI
   precondition(m.notice == "Couldn’t move to Trash. Try again.")
   print("PASS Trash and Undo for a stack and one image, late arrival, reused name, failed move")
 
+  // Selected images, from the bar in the Inbox and beside an opened stack. Undo brings them back.
+  m.moveToTrash = { url in
+    let place = bin.appendingPathComponent(url.lastPathComponent)
+    try FileManager.default.moveItem(at: url, to: place)
+    return place
+  }
+  m.dismiss(m.all)
+  let picked = try (0..<6).map { n in
+    try Checks.fixture(home.appendingPathComponent("IMG_90\(10 + n).png"), 390, 844, n)
+  }
+  m.receive(picked, phone: true)
+  let kept = m.groups[0].shots.map(\.file)
+  for inbox in [false, true] {
+    if inbox { m.show() } else { m.toggleSpread() }
+    await settle()
+    let two = [m.groups[0].shots[1], m.groups[0].shots[4]]
+    two.forEach { m.select($0) }
+    await settle()
+    let bar = inbox
+      ? CGRect(
+        x: DockLayout.frame.maxX - 360, y: size.height - DockLayout.panelInset - 43, width: 347, height: 43)
+      : m.stackBar!.insetBy(dx: 3, dy: 0).offsetBy(dx: -3, dy: 0)
+    precondition(bar.minX >= 0, "The bar runs off the canvas")
+    // Copy is 91 wide at the end of the bar, and Trash sits just before it.
+    let p = CGPoint(x: bar.maxX - 91 - 8 - 15, y: bar.midY)
+    precondition(m.hit(p))
+    for kind in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+      NSApp.sendEvent(
+        NSEvent.mouseEvent(
+          with: kind, location: CGPoint(x: p.x, y: size.height - p.y), modifierFlags: [],
+          timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+          context: nil, eventNumber: 1, clickCount: 1, pressure: 1)!)
+    }
+    for _ in 0..<100 where m.trashed == nil { try? await Task.sleep(for: .milliseconds(20)) }
+    precondition(gone(two) && m.trashed?.items.count == 2 && m.notice == "Moved 2 images to Trash", m.notice ?? "")
+    precondition(!m.choosing && m.selected.isEmpty && m.groups[0].shots.count == 4)
+    await settle()
+    clickUndo()
+    for _ in 0..<100 where m.trashed != nil { try? await Task.sleep(for: .milliseconds(20)) }
+    precondition(two.allSatisfy(\.file.current) && m.groups[0].shots.map(\.file) == kept)
+    await settle()
+  }
+  print("PASS selected images go to Trash from either bar, with Undo")
+
   // The folder watcher must not treat a restored file as a new arrival.
   let watched = root.appendingPathComponent("menu-watch")
   try FileManager.default.createDirectory(at: watched, withIntermediateDirectories: true)

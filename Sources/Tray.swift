@@ -222,6 +222,26 @@ struct Thumb: View {
       }
   }
 }
+private let trashRed = Color(red: 0.84, green: 0.15, blue: 0.13)
+struct TrashButton: View {
+  let items: [Shot]
+  var diameter: CGFloat = 24
+  let act: () -> Void
+  @State private var hovered = false
+  var body: some View {
+    let label = Model.trashLabel(items)
+    Button(action: act) {
+      Image(systemName: "trash").font(.system(size: diameter * 0.46, weight: .semibold))
+        .foregroundStyle(hovered ? .white : .black.opacity(0.84))
+        .frame(width: diameter, height: diameter)
+        .background(
+          hovered ? trashRed : .white.opacity(0.9), in: Circle()
+        )
+        .shadow(color: .black.opacity(0.12), radius: 3, y: 1)
+    }.buttonStyle(Tactile()).help(label).accessibilityLabel(label)
+      .onHover { inside in withAnimation(.easeOut(duration: 0.12)) { hovered = inside } }
+  }
+}
 private struct SelectionBar: View {
   @ObservedObject var m: Model
   var body: some View {
@@ -248,6 +268,7 @@ private struct SelectionBar: View {
       }
       Spacer(minLength: 0)
       if count > 0 {
+        TrashButton(items: m.chosen, diameter: 30) { m.trash(m.chosen) }.padding(.trailing, 2)
         Button {
           m.copy(m.chosen)
         } label: {
