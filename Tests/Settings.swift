@@ -16,7 +16,7 @@ import SwiftUI
   window.ignoresMouseEvents = true
   let f = c.screen.visibleFrame
   window.setFrame(
-    CGRect(x: f.maxX - size.width, y: f.minY, width: size.width, height: size.height),
+    CGRect(x: f.maxX - size.width, y: c.screen.frame.minY, width: size.width, height: size.height),
     display: true)
   window.orderFrontRegardless()
   defer { window.orderOut(nil) }

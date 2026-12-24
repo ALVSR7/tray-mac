@@ -44,7 +44,7 @@ The command builds the new version, closes Tray, backs up the old app and reopen
 
 ## Using Tray
 
-Click the capsule in the bottom corner to reopen recent captures. Hover over a thumbnail and click its circle to select it, then drag the whole selection or press ⌘C. Drag an AirDrop batch by its header.
+Click the capsule in the bottom corner to reopen recent captures. With no images to show, it closes down to its arrow. Hover over a thumbnail and click its circle to select it, then drag the whole selection or press ⌘C. Drag an AirDrop batch by its header.
 
 - **Auto-Copy** is off by default. Turn it on in the menu bar to copy only the latest Mac screenshot or an entire AirDrop batch, even when Tray is hidden. Mac retakes stay separate. Shift-click to select a range for copying or dragging.
 - **Chose Later?** Click the stacked rectangles in the menu bar and choose **Set Up Tray…**.

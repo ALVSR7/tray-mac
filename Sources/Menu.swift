@@ -1,6 +1,7 @@
 import AppKit
 import Carbon
 import QuartzCore
+import SwiftUI
 
 enum PreviewDelay: Int, CaseIterable {
   case ten = 10
@@ -178,6 +179,7 @@ extension Controller {
     preferences.set(choice.rawValue, forKey: PreviewDelay.key)
     sender.menu?.items.forEach { $0.state = $0.tag == choice.rawValue ? .on : .off }
     item?.menu = trayMenu()
+    withAnimation(model.small) { model.thumbsHidden = false }
     idleDeadline = nil
   }
   func menuWillOpen(_ menu: NSMenu) {
@@ -197,20 +199,22 @@ extension Controller {
   // One monotonic deadline, checked by the existing pointer tracker.
   // A completed interaction or replacement always gets a fresh interval.
   func checkIdle(hovering: Bool, now: CFTimeInterval = CACurrentMediaTime()) {
-    guard delay != .never, let batch = model.floating, !model.unfolded,
+    guard delay != .never, model.mode == 0, let newest = model.groups.first, !model.unfolded,
+      model.floating != nil || !model.thumbsHidden,
       !hovering, !menuOpen, !GrabView.dragging, model.pressed == nil,
       preview == nil
     else {
       idleDeadline = nil
       return
     }
-    guard let due = idleDeadline, due.id == batch.id else {
-      idleDeadline = (batch.id, now + Double(delay.rawValue))
+    guard let due = idleDeadline, due.id == newest.id else {
+      idleDeadline = (newest.id, now + Double(delay.rawValue))
       return
     }
     if now >= due.time {
       idleDeadline = nil
-      model.tuckAway(batch.id)
+      model.tuckAway(newest.id)
+      model.hideThumbs()
     }
   }
 }

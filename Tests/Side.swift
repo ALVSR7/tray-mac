@@ -89,11 +89,25 @@ import SwiftUI
     m.cancelSelection()
     m.toggleSpread()
   }
+  // With nothing to show, the capsule closes down to its arrow. A new image opens it again.
+  for side in TraySide.allCases {
+    m.side = side
+    m.receive([files[0]], phone: true)
+    precondition(!m.resting && m.dockFrame == side.place(DockLayout.frame))
+    await snap("full-\(side.rawValue)")
+    if let b = m.floating { m.tuckAway(b.id) }
+    m.hideThumbs()
+    await snap("arrow-\(side.rawValue)")
+    precondition(m.resting && m.dockFrame == side.place(DockLayout.restFrame) && !m.all.isEmpty)
+    let arrow = m.dockFrame
+    precondition(m.hit(CGPoint(x: arrow.midX, y: arrow.midY)))
+    precondition(!m.hit(CGPoint(x: arrow.midX - 50 * side.outward, y: arrow.midY)))
+  }
   m.side = .left
   m.show()
   await snap("left-inbox")
   precondition(m.dockFrame.minX == DockLayout.trailing && m.dockFrame.width == 104)
-  precondition(m.hit(CGPoint(x: 40, y: 300)) && !m.hit(CGPoint(x: 400, y: 300)))
+  precondition(m.hit(CGPoint(x: 20, y: 300)) && !m.hit(CGPoint(x: 380, y: 300)))
   m.fold()
 
   let c = Controller()
@@ -106,7 +120,7 @@ import SwiftUI
   menu.performActionForItem(at: 0)
   precondition(c.model.side == .left && TraySide.read(pref) == .left)
   precondition(menu.items[0].state == .on && menu.items[1].state == .off)
-  precondition(c.tray.frame.minX == area.minX && c.tray.frame.minY == area.minY)
+  precondition(c.tray.frame.minX == area.minX && c.tray.frame.minY == c.screen.frame.minY)
   precondition(c.trayMenu().item(withTitle: "Position")!.submenu!.items[0].state == .on)
   menu.performActionForItem(at: 1)
   precondition(c.model.side == .right && c.tray.frame.maxX == area.maxX)

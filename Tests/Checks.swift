@@ -237,7 +237,7 @@ import UniformTypeIdentifiers
     c.checkIdle(hovering: false, now: 93.99)
     precondition(m.floating != nil)
     c.checkIdle(hovering: false, now: 94)
-    precondition(m.floating == nil && m.all.count == 10)
+    precondition(m.floating == nil && m.resting && m.all.count == 10)
     let change = board.changeCount
     m.copy(group, board: board)
     try Data("replaced".utf8).write(to: group[0].file.url, options: .atomic)

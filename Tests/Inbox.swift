@@ -60,7 +60,7 @@ import SwiftUI
     precondition(list.contentView.bounds.minY < 1, "Could not return to newest batch")
   }
   func disclosure(_ batch: Batch) {
-    click(CGPoint(x: 390, y: center(header(batch)).y))
+    click(CGPoint(x: DockLayout.frame.maxX - 20, y: center(header(batch)).y))
   }
   func verifyDrag(_ source: GrabView, _ shots: [Shot]) throws {
     let items = GrabView.dragItems(source.shots, bounds: source.bounds)
@@ -86,8 +86,9 @@ import SwiftUI
       precondition(abs(bounds.minX - macEdges.minX) < 1 && abs(bounds.maxX - macEdges.maxX) < 1)
     }
   }
-  let dock = DockLayout.frame
-  let dockCenter = CGPoint(x: dock.midX, y: dock.midY)
+  var dock = m.dockFrame
+  precondition(dock == DockLayout.restFrame && dock.maxX == DockLayout.frame.maxX)
+  var dockCenter = CGPoint(x: dock.midX, y: dock.midY)
   precondition(m.hit(dockCenter) && m.hit(CGPoint(x: dock.minX + 2, y: dock.midY)))
   precondition(!m.hit(CGPoint(x: dock.minX - 2, y: dock.midY)))
   precondition(!m.hit(CGPoint(x: dock.minX + 1, y: dock.minY + 1)))
@@ -267,10 +268,12 @@ import SwiftUI
   m.receive([macFixture[0]], phone: false, at: Date().addingTimeInterval(-6))
   m.receive([macFixture[1]], phone: false)
   m.receive(Array(files[5..<11]), phone: true)
+  dock = m.dockFrame
+  dockCenter = CGPoint(x: dock.midX, y: dock.midY)
   let stack = m.stickyRect(m.groups[0])
   precondition(stack.midX + 7.5 == dock.midX && stack.width == 79 && stack.height == 172)
   precondition(m.collapseRect(m.groups[0]).maxX <= size.width)
-  precondition(m.hit(dockCenter) && dock.width == 88 && dock.height == 41)
+  precondition(m.hit(dockCenter) && dock.width == 88 && dock.height == 39)
   await settle("dock")
   m.toggleSpread()
   await settle("sticky")
@@ -382,7 +385,7 @@ import SwiftUI
   try verifyDrag(copyGrip, six.shots)
   precondition(
     GrabView.dragItems(six.shots, bounds: copyGrip.bounds).first!.draggingFrame.height == 144)
-  click(CGPoint(x: 341, y: center(header(six)).y))
+  click(CGPoint(x: DockLayout.frame.maxX - 69, y: center(header(six)).y))
   await settle("copied")
   precondition(m.confirmed(six.shots))
   try Checks.verify(board, six.shots)
@@ -415,7 +418,7 @@ import SwiftUI
   precondition(m.expandedBatchID == nil)
   await scrollToNewest()
   try verifyDrag(header(eight), eight.shots)
-  click(CGPoint(x: 356, y: center(header(eight)).y))
+  click(CGPoint(x: DockLayout.frame.maxX - 54, y: center(header(eight)).y))
   await settle()
   precondition(m.confirmed(eight.shots))
   try Checks.verify(board, eight.shots)

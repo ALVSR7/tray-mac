@@ -22,14 +22,16 @@ enum TraySide: String, CaseIterable {
 }
 // Drawing and pointer tracking share this bottom-corner anchor, even on tall displays.
 enum DockLayout {
-  static let trailing: CGFloat = 22
-  static let bottom: CGFloat = 21
+  static let trailing: CGFloat = 6
+  static let bottom: CGFloat = 6
   static let width: CGFloat = 88
-  static let height: CGFloat = 41
+  static let height: CGFloat = 39
   static let frame = CGRect(
     x: size.width - trailing - width, y: size.height - bottom - height, width: width, height: height)
   static let collapseFrame = CGRect(x: frame.maxX - 104, y: frame.minY, width: 104, height: height)
   static let panelInset = bottom + height + 11
+  // With no images to show, only the arrow remains, in a circle at the same outer edge.
+  static let restFrame = CGRect(x: frame.maxX - height, y: frame.minY, width: height, height: height)
 }
 enum InboxLayout {
   // One bar for Settings and for the selection, so choosing images never moves the list. At 52,
@@ -101,6 +103,7 @@ let actionBlue = Color(red: 0.015, green: 0.38, blue: 0.88)
     if let previous = floating { sendToPill(previous, replacing: true) }
     withAnimation(flow) {
       hot = nil
+      thumbsHidden = false
       groups.insert(contentsOf: arrivals, at: 0)
       trim()
       if host?.trayHidden != true { announce(newest) }
@@ -139,6 +142,14 @@ let actionBlue = Color(red: 0.015, green: 0.38, blue: 0.88)
   }
   @Published var room: CGFloat = size.height
   @Published var side = TraySide.right
+  // After the chosen delay the capsule closes down to its arrow. The Inbox keeps the images.
+  @Published var thumbsHidden = false
+  var resting: Bool { mode == 0 && (groups.isEmpty || thumbsHidden) }
+  func hideThumbs() {
+    withAnimation(reduced ? .easeOut(duration: 0.1) : .easeInOut(duration: 0.24)) {
+      thumbsHidden = true
+    }
+  }
   var canvasHeight: CGFloat { max(size.height, StackGrid.heightLimit(room) + 116) }
   // Keep pointer hit testing in sync without redrawing every card on each scroll event.
   private var gridScrollY: CGFloat?
@@ -245,12 +256,15 @@ let actionBlue = Color(red: 0.015, green: 0.38, blue: 0.88)
     return first
   }
   var floating: Batch? { mode == 0 ? pending : nil }
-  func stickyRect(_ b: Batch) -> CGRect {
+  func stickyRect(_ b: Batch) -> CGRect { cardRect(b, open: unfolded && b.id == latestID) }
+  private func cardRect(_ b: Batch, open: Bool) -> CGRect {
     let dock = DockLayout.frame
     if b.shots.count > 1 {
-      // Center the whole offset fan (15 points to the right), leaving room for Collapse.
-      return side.place(
-        CGRect(x: dock.midX - 7.5 - 39.5, y: dock.minY - 22 - 172, width: 79, height: 172))
+      // Closed, the whole offset fan (15 points wide) centers on the capsule. Opened, it moves in
+      // just enough to keep Collapse (32 points) on screen.
+      let centered = dock.midX - 7.5 - 39.5
+      let x = open ? min(centered, size.width - 2 - 32 - 79) : centered
+      return side.place(CGRect(x: x, y: dock.minY - 22 - 172, width: 79, height: 172))
     }
     let r = ratio(b.shots[0])
     let h = min(149, 172 / r)
@@ -321,7 +335,7 @@ let actionBlue = Color(red: 0.015, green: 0.38, blue: 0.88)
     return pose
   }
   func collapseRect(_ batch: Batch) -> CGRect {
-    let r = stickyRect(batch)
+    let r = cardRect(batch, open: true)
     // Keep the whole hit target outside the last screenshot's Copy control.
     return CGRect(x: side == .right ? r.maxX : r.minX - 32, y: r.midY - 16, width: 32, height: 32)
   }
@@ -339,7 +353,11 @@ let actionBlue = Color(red: 0.015, green: 0.38, blue: 0.88)
     let dock = DockLayout.frame
     return side.place(CGRect(x: dock.minX - 296, y: dock.minY, width: 286, height: dock.height))
   }
-  var dockFrame: CGRect { side.place(mode == 2 ? DockLayout.collapseFrame : DockLayout.frame) }
+  var dockFrame: CGRect {
+    side.place(
+      mode == 2
+        ? DockLayout.collapseFrame : resting ? DockLayout.restFrame : DockLayout.frame)
+  }
   func hit(_ p: CGPoint) -> Bool {
     if let bar = stackBar, Capsule().path(in: bar).contains(p) { return true }
     if Capsule().path(in: dockFrame).contains(p) { return true }

@@ -32,15 +32,22 @@ struct WelcomeView: View {
         }
         if phase < .landed {
           let flying = phase == .flight && !reduced
+          let inset = DockLayout.trailing + DockLayout.height / 2
+          let landing = tour.samples.side == .right ? w - inset : inset
           ZStack {
-            Color.clear.frame(width: flying ? 88 : 360, height: flying ? 41 : tour.cardHeight)
+            Color.clear
+              .frame(
+                width: flying ? DockLayout.height : 360,
+                height: flying ? DockLayout.height : tour.cardHeight)
               .welcomeGlass(flying ? 21 : 29)
             if phase < .fading { intro.transition(.opacity.animation(.easeOut(duration: 0.12))) }
             Image(nsImage: NSApplication.shared.applicationIconImage)
               .resizable().frame(width: flying ? 26 : 84, height: flying ? 26 : 84)
               .offset(y: flying ? 0 : 65 - tour.cardHeight / 2)
           }
-          .position(x: flying ? (tour.samples.side == .right ? w - 66 : 66) : w / 2, y: flying ? h - 41.5 : h / 2)
+          .position(
+            x: flying ? landing : w / 2,
+            y: flying ? h - DockLayout.bottom - DockLayout.height / 2 : h / 2)
           .animation(reduced ? nil : .timingCurve(0.3, 0, 0.2, 1, duration: 0.55), value: flying)
         }
         if tour.playing && phase >= .landed {
@@ -126,10 +133,17 @@ private struct TourIllustration: View {
   private var phase: WelcomeTour.Phase { tour.phase }
   private var model: Model { tour.samples }
   private var onRight: Bool { model.side == .right }
-  private var dock: CGPoint { CGPoint(x: onRight ? width - 66 : 66, y: height - 41.5) }
+  private func across(_ fromEdge: CGFloat) -> CGFloat { onRight ? width - fromEdge : fromEdge }
+  private var dock: CGPoint {
+    CGPoint(
+      x: across(DockLayout.trailing + DockLayout.width / 2),
+      y: height - DockLayout.bottom - DockLayout.height / 2)
+  }
   private var grip: CGPoint {
     let h = model.all.first.map { model.tileSize($0, count: 1).height } ?? 150
-    return CGPoint(x: onRight ? width - 360 : 44, y: height - DockLayout.panelInset - model.panelHeight + 87 + h)
+    return CGPoint(
+      x: across(onRight ? DockLayout.trailing + 338 : DockLayout.trailing + 22),
+      y: height - DockLayout.panelInset - model.panelHeight + 87 + h)
   }
   private var destination: CGPoint {
     CGPoint(

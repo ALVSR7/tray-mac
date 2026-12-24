@@ -357,8 +357,9 @@ final class TrayPanel: NSPanel {
     if welcome != nil { placeWelcome() }
     model.room = f.height
     tray.setFrame(
+      // Sit at the true screen edge, beside the Dock, instead of above it.
       CGRect(
-        x: model.side == .right ? f.maxX - size.width : f.minX, y: f.minY,
+        x: model.side == .right ? f.maxX - size.width : f.minX, y: screen.frame.minY,
         width: size.width, height: model.canvasHeight),
       display: true)
     if !trayHidden && welcome == nil && !needsSetup {

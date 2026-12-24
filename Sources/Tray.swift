@@ -662,6 +662,7 @@ struct ReturnFlight: View {
   let rect: CGRect
   let images: [NSImage]
   let side: TraySide
+  let target: CGPoint
   var body: some View {
     TimelineView(.animation(minimumInterval: 1.0 / 120)) { _ in
       let t = min(1, max(0, (CACurrentMediaTime() - event.start) / event.duration))
@@ -669,8 +670,8 @@ struct ReturnFlight: View {
       let q = 1 - p
       let w = rect.width * (1 - 0.8 * p)
       let h = rect.height * (1 - 0.8 * p)
-      let x = rect.midX * q + (side.place(DockLayout.frame).midX - 9) * p
-      let y = rect.midY * q + DockLayout.frame.midY * p
+      let x = rect.midX * q + target.x * p
+      let y = rect.midY * q + target.y * p
       let fan: Double = event.spread ? q * q : 0
       let ratio = images[0].size.width / images[0].size.height
       let iw = min(w, h * ratio)
@@ -731,7 +732,11 @@ struct RecentLayer: View {
       if let e = m.departing {
         ReturnFlight(
           kind: m.fanStyle, event: e, rect: m.stickyRect(e.batch),
-          images: e.batch.shots.prefix(3).map { $0.preview }, side: m.side
+          images: e.batch.shots.prefix(3).map { $0.preview }, side: m.side,
+          // Land on the thumbnails, or on the arrow when the images are being put away.
+          target: CGPoint(
+            x: m.side.place(m.resting ? DockLayout.restFrame : DockLayout.frame).midX
+              - (m.resting ? 0 : 9), y: DockLayout.frame.midY)
         )
         .frame(width: size.width, height: size.height).id(e.batch.id).transition(.identity)
       }
@@ -804,23 +809,22 @@ private struct DockControl: View {
     return Button {
       if m.mode == 0 { m.show() } else { m.fold() }
     } label: {
-      HStack(spacing: 7) {
-        if m.mode == 0 {
-          Group {
-            if m.groups.isEmpty {
-              Image(systemName: "rectangle.stack").font(.system(size: 15, weight: .medium))
-            } else {
-              Miniatures(hovered: hovered, m: m)
-            }
-          }.transition(labelSwap)
-        } else {
-          Text("Collapse").font(.system(size: 12.5, weight: glacier ? .semibold : .medium)).transition(labelSwap)
+      // The arrow keeps its own slot at the end, so it holds still while the rest comes and goes.
+      HStack(spacing: 0) {
+        if m.mode == 2 {
+          Text("Collapse").font(.system(size: 12.5, weight: glacier ? .semibold : .medium))
+            .fixedSize().offset(x: 3).transition(labelSwap)
+        } else if !m.resting {
+          // The arrow is narrower than its slot, so the thumbnails reach 8 points into it.
+          Miniatures(hovered: hovered, m: m).padding(.trailing, -8).transition(labelSwap)
         }
         Image(systemName: "chevron.up").font(.system(size: 9.5, weight: .semibold))
           .foregroundStyle(glacier ? GlacierGel.ink : .white)
           .shadow(color: glacier ? .white.opacity(0.65) : .black.opacity(0.42), radius: 0.8, y: 0.5)
           .rotationEffect(.degrees(m.mode == 0 ? 0 : 180))
-      }.frame(width: m.dockFrame.width, height: m.dockFrame.height)
+          .frame(width: DockLayout.height, height: DockLayout.height)
+      }.frame(width: m.dockFrame.width, height: m.dockFrame.height, alignment: .trailing)
+        .clipShape(Capsule())
         .foregroundStyle(glacier ? GlacierGel.ink : .white)
         .shadow(color: glacier ? .white.opacity(0.5) : .black.opacity(0.45), radius: glacier ? 0.5 : 1.6, y: 0.5)
         .background {
