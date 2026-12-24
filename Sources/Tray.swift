@@ -355,7 +355,10 @@ struct Gallery: View {
                   line(row)
                 }
               }
-            }.padding(.top, 3).padding(.bottom, 16).padding(.horizontal, 10)
+            }.padding(.top, 3).padding(.horizontal, 10)
+              // The end of the list clears the gear. Choosing trades that room for the bar below,
+              // so the images never move.
+              .padding(.bottom, 16 + (m.choosing ? 0 : InboxLayout.footer))
           }
         }.id(m.filter)
           .mask {
@@ -366,15 +369,18 @@ struct Gallery: View {
             }
           }
       }
-      if !m.choosing {
-        SymbolButton(icon: "gearshape", label: "Settings") { m.host?.showSettings() }
-          .frame(maxWidth: .infinity, alignment: .trailing).padding(.trailing, 13)
-          .frame(height: InboxLayout.footer)
-      } else {
+      if m.choosing {
         Divider()
         SelectionBar(m: m).padding(.leading, 21).padding(.trailing, 13).frame(height: InboxLayout.footer - 1)
       }
     }.frame(width: 360, height: m.panelHeight)
+      .clipShape(.rect(cornerRadius: 26, style: .continuous))
+      .overlay(alignment: .bottomTrailing) {
+        if !m.choosing {
+          SymbolButton(icon: "gearshape", label: "Settings") { m.host?.showSettings() }
+            .shadow(color: .black.opacity(0.18), radius: 4, y: 1).padding(13)
+        }
+      }
       .glassEffect(glacier ? .identity : .regular, in: .rect(cornerRadius: 26))
       .background { if glacier { GlacierPanel() } }
   }
@@ -775,18 +781,21 @@ struct RecentLayer: View {
 private struct CapsulePress: ButtonStyle {
   let reduceMotion: Bool
   let glacier: Bool
+  let hovered: Bool
+  @ViewBuilder private func surface(_ label: Configuration.Label) -> some View {
+    if glacier {
+      label.background {
+        GlacierGel().compositingGroup()
+          .shadow(color: .black.opacity(0.27), radius: 1, y: 1)
+          .shadow(color: .black.opacity(0.24), radius: 6, y: 3)
+      }.environment(\.colorScheme, .dark)
+    } else {
+      label.modifier(LitGlass(shape: Capsule(), hovered: hovered))
+    }
+  }
   func makeBody(configuration: Configuration) -> some View {
     let down = configuration.isPressed
-    return configuration.label
-      .glassEffect(glacier ? .identity : .regular.interactive(), in: .capsule)
-      .background {
-        if glacier {
-          GlacierGel().compositingGroup()
-            .shadow(color: .black.opacity(0.27), radius: 1, y: 1)
-            .shadow(color: .black.opacity(0.24), radius: 6, y: 3)
-        }
-      }
-      .environment(\.colorScheme, .dark)
+    return surface(configuration.label)
       .scaleEffect(down && !reduceMotion ? 0.98 : 1)
       .animation(
         down || reduceMotion ? .easeOut(duration: 0.075) : .spring(duration: 0.18, bounce: 0.035),
@@ -819,30 +828,34 @@ private struct DockControl: View {
           Miniatures(hovered: hovered, m: m).padding(.trailing, -8).transition(labelSwap)
         }
         Image(systemName: "chevron.up").font(.system(size: 9.5, weight: .semibold))
-          .foregroundStyle(glacier ? GlacierGel.ink : .white)
-          .shadow(color: glacier ? .white.opacity(0.65) : .black.opacity(0.42), radius: 0.8, y: 0.5)
+          .foregroundStyle(glacier ? GlacierGel.ink : glassInk)
+          .shadow(color: glacier ? .white.opacity(0.65) : .clear, radius: 0.8, y: 0.5)
           .rotationEffect(.degrees(m.mode == 0 ? 0 : 180))
           .frame(width: DockLayout.height, height: DockLayout.height)
-      }.frame(width: m.dockFrame.width, height: m.dockFrame.height, alignment: .trailing)
+      }.frame(
+        width: m.mode == 2 || m.resting ? m.dockFrame.width : DockLayout.width, alignment: .trailing
+      )
+        .frame(width: m.dockFrame.width, height: m.dockFrame.height, alignment: m.side.row)
         .clipShape(Capsule())
-        .foregroundStyle(glacier ? GlacierGel.ink : .white)
-        .shadow(color: glacier ? .white.opacity(0.5) : .black.opacity(0.45), radius: glacier ? 0.5 : 1.6, y: 0.5)
+        .foregroundStyle(glacier ? GlacierGel.ink : glassInk)
+        .shadow(color: glacier ? .white.opacity(0.5) : .clear, radius: 0.5, y: 0.5)
         .background {
-          // Light the glass behind the previews without washing out their colors.
+          // Light the gel behind the previews without washing out their colors.
           Capsule()
             .fill(LinearGradient(
-              colors: [.white.opacity(glacier ? 0.14 : 0.10), .white.opacity(0.05)],
+              colors: [.white.opacity(0.14), .white.opacity(0.05)],
               startPoint: .top, endPoint: .bottom))
             .overlay {
               Capsule().strokeBorder(
                 LinearGradient(colors: [.white.opacity(0.23), .clear], startPoint: .top, endPoint: .bottom),
                 lineWidth: 0.7)
             }
-            .opacity(hovered && m.mode == 0 ? 1 : 0)
+            .opacity(glacier && hovered && m.mode == 0 ? 1 : 0)
             .allowsHitTesting(false)
         }
         .contentShape(Capsule())
-    }.buttonStyle(CapsulePress(reduceMotion: m.reduced, glacier: glacier)).accessibilityLabel(
+    }.buttonStyle(CapsulePress(
+      reduceMotion: m.reduced, glacier: glacier, hovered: hovered)).accessibilityLabel(
       m.mode == 0 ? "Open Inbox" : "Collapse")
   }
   var body: some View {

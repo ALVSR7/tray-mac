@@ -74,3 +74,35 @@ struct GlacierPanel: View {
       .allowsHitTesting(false).accessibilityHidden(true)
   }
 }
+
+let glassInk = Color.black.opacity(0.9)
+// See-through like the Dock: what is behind stays visible, and only the edge is lit. For the small
+// capsule only: on anything larger, clear glass barely blurs and text behind it runs into the content.
+struct LitGlass<S: InsettableShape>: ViewModifier {
+  let shape: S
+  var hovered = false
+  func body(content: Content) -> some View {
+    content
+      .glassEffect(.clear.tint(.white.opacity(hovered ? 0.24 : 0)).interactive(), in: shape)
+      .overlay {
+        // Brightest along the top, and again where the light leaves at the bottom.
+        shape.strokeBorder(
+          LinearGradient(
+            stops: [
+              .init(color: .white.opacity(0.7), location: 0),
+              .init(color: .white.opacity(0.08), location: 0.4),
+              .init(color: .white.opacity(0.08), location: 0.62),
+              .init(color: .white.opacity(0.55), location: 1),
+            ], startPoint: UnitPoint(x: 0.3, y: 0), endPoint: UnitPoint(x: 0.7, y: 1)), lineWidth: 1
+        ).allowsHitTesting(false)
+      }
+      .background {
+        // Cut out under the glass, so the shadow never grays what shows through it.
+        ZStack {
+          shape.fill(.black).shadow(color: .black.opacity(0.12), radius: 4, y: 1.5)
+          shape.fill(.black).blendMode(.destinationOut)
+        }.compositingGroup().allowsHitTesting(false)
+      }
+      .environment(\.colorScheme, .light)
+  }
+}
