@@ -214,6 +214,19 @@ import UniformTypeIdentifiers
     let copy = m.groups[0].shots + group + [Shot(heic, id: 999, phone: true)]
     precondition(Transfer.write(Transfer.prepare(copy.map(\.file))!, to: board))
     try verify(board, copy)
+    // Copied never waits for a big photo's PNG, and other apps still get a full-size one.
+    for (n, name) in ["big.jpg", "big.heic"].enumerated() {
+      let photo = Shot(try fixture(root.appendingPathComponent(name), 3840, 2160, 5), id: 1000 + n, phone: true)
+      let start = CACurrentMediaTime()
+      m.copy([photo], board: board)
+      while !m.confirmed([photo]), CACurrentMediaTime() - start < 3 {
+        try await Task.sleep(for: .milliseconds(2))
+      }
+      let took = Int((CACurrentMediaTime() - start) * 1000)
+      precondition(took < 200, "\(name) took \(took) ms")
+      try verify(board, [photo])
+      print("PASS \(name) copied in \(took) ms")
+    }
     let next = Model()
     next.restore(history.restore())
     precondition(next.all.map(\.file) == m.all.map(\.file))

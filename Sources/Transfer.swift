@@ -2,41 +2,87 @@ import AppKit
 import ImageIO
 import UniformTypeIdentifiers
 
+// Converting a photo to PNG can take half a second, so it never holds up a copy. It runs in the
+// background and is handed over only when an app asks for that format.
+final class PNGPromise: NSObject, NSPasteboardItemDataProvider, @unchecked Sendable {
+  private static let queue: OperationQueue = {
+    let q = OperationQueue()
+    q.maxConcurrentOperationCount = 3
+    q.qualityOfService = .userInitiated
+    return q
+  }()
+  private let work: BlockOperation
+  private let box: Box
+  private final class Box: @unchecked Sendable { var png: Data? }
+  init(_ file: Original, eager: Bool) {
+    let box = Box()
+    self.box = box
+    work = BlockOperation {
+      autoreleasepool {
+        guard file.current, let bytes = try? Data(contentsOf: file.url), file.current else { return }
+        box.png = Transfer.png(bytes)
+      }
+    }
+    super.init()
+    if eager { Self.queue.addOperation(work) }
+  }
+  var value: Data? {
+    if !work.isExecuting && !work.isFinished && !Self.queue.operations.contains(work) {
+      Self.queue.addOperation(work)
+    }
+    work.waitUntilFinished()
+    return box.png
+  }
+  func pasteboard(
+    _ board: NSPasteboard?, item: NSPasteboardItem, provideDataForType type: NSPasteboard.PasteboardType
+  ) {
+    if let png = value { item.setData(png, forType: type) }
+  }
+}
+
 // Never derive clipboard pixels from the display image. Offer the source UTI
 // first, then a lossless compatibility representation, then the file itself.
 enum Transfer {
+  // Past this many, PNGs are made only on request, to keep memory in check.
+  static let eagerLimit = 6
   struct Payload: Sendable {
     let file: Original
     let type: String
     let bytes: Data
-    var png: Data?
+    var png: PNGPromise?
   }
-  static func object(_ file: Original) -> Payload? {
+  static func png(_ bytes: Data) -> Data? {
+    guard let source = CGImageSourceCreateWithData(bytes as CFData, nil),
+      let full = CGImageSourceCreateImageAtIndex(source, 0, nil)
+    else { return nil }
+    let png = NSMutableData()
+    guard
+      let writer = CGImageDestinationCreateWithData(png, UTType.png.identifier as CFString, 1, nil)
+    else { return nil }
+    let metadata = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [String: Any]
+    let orientation = metadata?[kCGImagePropertyOrientation as String] as? Int ?? 1
+    CGImageDestinationAddImage(
+      writer, full, [kCGImagePropertyOrientation: orientation] as CFDictionary)
+    return CGImageDestinationFinalize(writer) ? png as Data : nil
+  }
+  static func object(_ file: Original, eager: Bool = true) -> Payload? {
     guard file.current, let bytes = try? Data(contentsOf: file.url),
       file.current, let source = CGImageSourceCreateWithData(bytes as CFData, nil),
       let type = CGImageSourceGetType(source) as String?,
       CGImageSourceGetStatus(source) == .statusComplete
     else { return nil }
     var item = Payload(file: file, type: type, bytes: bytes)
-    if type != UTType.png.identifier, let full = CGImageSourceCreateImageAtIndex(source, 0, nil) {
-      let png = NSMutableData()
-      if let writer = CGImageDestinationCreateWithData(
-        png, UTType.png.identifier as CFString, 1, nil)
-      {
-        let metadata = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [String: Any]
-        let orientation = metadata?[kCGImagePropertyOrientation as String] as? Int ?? 1
-        CGImageDestinationAddImage(
-          writer, full, [kCGImagePropertyOrientation: orientation] as CFDictionary)
-        if CGImageDestinationFinalize(writer) { item.png = png as Data }
-      }
-    }
+    if type != UTType.png.identifier { item.png = PNGPromise(file, eager: eager) }
     return item
   }
   static func prepare(_ files: [Original]) -> [Payload]? {
     guard !files.isEmpty else { return nil }
+    let eager = files.count <= eagerLimit
     var items = [Payload]()
     for file in files {
-      guard !Task.isCancelled, let item = autoreleasepool(invoking: { object(file) }) else { return nil }
+      guard !Task.isCancelled,
+        let item = autoreleasepool(invoking: { object(file, eager: eager) })
+      else { return nil }
       items.append(item)
     }
     return items
@@ -49,7 +95,7 @@ enum Transfer {
     for p in payloads {
       let item = NSPasteboardItem()
       guard p.file.current, item.setData(p.bytes, forType: .init(p.type)) else { return false }
-      if let png = p.png { item.setData(png, forType: .png) }
+      if let png = p.png { item.setDataProvider(png, forTypes: [.png]) }
       guard item.setString(p.file.url.absoluteString, forType: .fileURL) else { return false }
       items.append(item)
     }
