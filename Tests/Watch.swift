@@ -63,6 +63,11 @@ import Foundation
     try Data("late".utf8).write(to: late)
     Thread.sleep(forTimeInterval: 0.04)
     mark(late, "com.apple.quarantine", "0081;123;sharingd;id")
+    let slow = drop.appendingPathComponent("slow.txt")
+    try Data("slow".utf8).write(to: slow)
+    Thread.sleep(forTimeInterval: 0.5)
+    mark(slow, "com.apple.quarantine", "0081;123;sharingd;id")
+    Thread.sleep(forTimeInterval: 0.6)
     for i in 1...8 {
       let temp = root.appendingPathComponent("custom\(i).png")
       try data.write(to: temp)
@@ -71,7 +76,7 @@ import Foundation
     }
     precondition(gate.wait(timeout: .now() + 4) == .success)
     precondition(results.map(\.count) == [1, 1, 3, 8])
-    precondition(revealed.count == 10 && revealed.allSatisfy(\.current))
+    precondition(revealed.count == 11 && revealed.allSatisfy(\.current))
     precondition(revealed.contains { $0.url.pathExtension == "pdf" })
     for item in results.last! {
       precondition(revealed.contains(item.file))

@@ -196,15 +196,7 @@ final class Intake {
         let tagged = added.filter(folders.confirmedDrop)
         let arrivals = Set(tagged.compactMap(Original.init))
         if !arrivals.isEmpty { receivedDrop(arrivals, time) }
-        // A directory notification can precede the transfer marker.
-        let unmarked = added.subtracting(tagged)
-        if !unmarked.isEmpty {
-          queue.asyncAfter(deadline: .now() + 0.12) { [weak self] in
-            guard let self, self.running else { return }
-            let late = Set(unmarked.filter(self.folders.confirmedDrop).compactMap(Original.init))
-            if !late.isEmpty { self.receivedDrop(late, time) }
-          }
-        }
+        awaitMarks(added.subtracting(tagged), landed: time)
       }
       downloadPaths = paths
     }
@@ -224,6 +216,17 @@ final class Intake {
       candidates[url] = (file, now, now, folder)
     }
     schedule()
+  }
+  // A directory notification can precede the transfer marker, by most of a second for some photos.
+  private func awaitMarks(_ files: Set<URL>, landed: Double, waits: [Double] = [0.12, 0.2, 0.3, 0.4]) {
+    guard !files.isEmpty, let wait = waits.first else { return }
+    queue.asyncAfter(deadline: .now() + wait) { [weak self] in
+      guard let self, self.running else { return }
+      let marked = files.filter(self.folders.confirmedDrop)
+      let late = Set(marked.compactMap(Original.init))
+      if !late.isEmpty { self.receivedDrop(late, landed) }
+      self.awaitMarks(files.subtracting(marked), landed: landed, waits: Array(waits.dropFirst()))
+    }
   }
   private func schedule() {
     guard !scheduled, !candidates.isEmpty || !ready.isEmpty else { return }

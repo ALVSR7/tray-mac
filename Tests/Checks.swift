@@ -89,10 +89,17 @@ import UniformTypeIdentifiers
   }
   @MainActor static func test() async throws {
     let windowCheck = DropWindow(started: 10, existing: [42, 65], files: [])
-    precondition(windowCheck.candidates([42, 65, 77], at: 10.1, idle: 1) == [77])
-    precondition(windowCheck.candidates([42, 65], at: 10.1, idle: 2).isEmpty)
-    precondition(windowCheck.candidates([77], at: 10.1, idle: 0.01).isEmpty)
-    precondition(windowCheck.candidates([77], at: 11.3, idle: 2).isEmpty)
+    precondition(windowCheck.candidates([42, 65, 77], at: 10.1) == [77])
+    precondition(windowCheck.candidates([42, 65], at: 10.1).isEmpty)
+    precondition(windowCheck.candidates([77], at: 14.5) == [77], "Finder can be slow")
+    precondition(windowCheck.candidates([77], at: 15.1).isEmpty)
+    let photo = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".heic")
+    try Data("photo".utf8).write(to: photo)
+    let dated = DropWindow(started: 10, existing: [], files: [Original(photo)!])
+    try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: 1e9)], ofItemAtPath: photo.path)
+    precondition(dated.landed == [photo] && !dated.files.first!.current, "Lost a photo whose date was set late")
+    try FileManager.default.removeItem(at: photo)
+    precondition(dated.landed.isEmpty)
     var scriptError: NSDictionary?
     precondition(QuietAirDrop.script?.compileAndReturnError(&scriptError) == true, "Finder script did not compile")
     print("PASS Finder safeguards for existing windows, user interaction, expired drops and script compilation")
