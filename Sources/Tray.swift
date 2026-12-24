@@ -845,6 +845,34 @@ private struct DockControl: View {
       .padding(.bottom, DockLayout.bottom).zIndex(3)
   }
 }
+private struct Notice: View {
+  @ObservedObject var m: Model
+  let message: String
+  var body: some View {
+    let undo = m.trashed != nil
+    HStack(spacing: 12) {
+      Text(message).font(.system(size: 13, weight: .medium)).lineLimit(1).fixedSize()
+      if undo {
+        Button {
+          m.undoTrash()
+        } label: {
+          Text("Undo").font(.system(size: 13, weight: .semibold)).foregroundStyle(.white)
+            .padding(.horizontal, 12).frame(height: 27).background(actionBlue, in: Capsule())
+        }.buttonStyle(Tactile()).accessibilityLabel("Undo")
+      }
+    }
+    .padding(.leading, undo ? 14 : 12).padding(.trailing, undo ? 6 : 12)
+    .frame(height: 39).background(.regularMaterial, in: Capsule())
+    .allowsHitTesting(undo)
+    .onHover { m.overNotice = $0 && undo }
+    .onGeometryChange(for: CGRect.self) {
+      $0.frame(in: .named("tray"))
+    } action: {
+      // Hit testing measures from the original 640-point canvas.
+      m.noticeRect = $0.offsetBy(dx: 0, dy: size.height - m.canvasHeight)
+    }
+  }
+}
 struct Tray: View {
   @ObservedObject var m: Model
   var entrance: AnyTransition {
@@ -860,9 +888,8 @@ struct Tray: View {
         Gallery(m: m).padding(.bottom, DockLayout.panelInset).transition(entrance)
       }
       if let message = m.notice {
-        Text(message).font(.system(size: 13, weight: .medium)).padding(12).background(
-          .regularMaterial, in: Capsule()
-        ).padding(.bottom, m.mode == 2 ? m.panelHeight + 85 : 305).allowsHitTesting(false)
+        Notice(m: m, message: message).padding(.bottom, m.noticeBottom)
+          .transition(m.reduced ? .opacity : .offset(y: 8).combined(with: .opacity))
       }
       if let bar = m.stackBar {
         SelectionBar(m: m)
@@ -878,6 +905,7 @@ struct Tray: View {
     }.padding(.trailing, DockLayout.trailing).frame(
       width: size.width, height: m.canvasHeight, alignment: .bottomTrailing
     )
+    .coordinateSpace(name: "tray")
     .environment(\.colorScheme, .light)
   }
 }

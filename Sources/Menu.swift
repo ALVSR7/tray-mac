@@ -19,7 +19,58 @@ enum PreviewDelay: Int, CaseIterable {
   }
 }
 
+final class ActionItem: NSMenuItem {
+  private let run: () -> Void
+  let danger: Bool
+  init(_ title: String, danger: Bool = false, run: @escaping () -> Void) {
+    self.run = run
+    self.danger = danger
+    super.init(title: title, action: #selector(fire), keyEquivalent: "")
+    target = self
+    tint(highlighted: false)
+  }
+  required init(coder: NSCoder) { fatalError("Not used") }
+  @objc private func fire() { run() }
+  // Red at rest, the system's highlighted text color on the blue row. Always recolor, never
+  // clear: an open menu draws an empty row when a styled title is set back to nil.
+  func tint(highlighted: Bool) {
+    guard danger else { return }
+    attributedTitle = NSAttributedString(
+      string: title,
+      attributes: [
+        .foregroundColor: highlighted ? NSColor.selectedMenuItemTextColor : .systemRed,
+        .font: NSFont.menuFont(ofSize: 0),
+      ])
+  }
+}
+
 extension Controller {
+  func imageMenu(_ shots: [Shot]) -> NSMenu? {
+    guard let first = shots.first else { return nil }
+    let count = shots.count
+    let images = count == 1 ? "" : " \(count) Images"
+    let menu = NSMenu()
+    menu.delegate = self
+    menu.autoenablesItems = false
+    if count == 1 { menu.addItem(ActionItem("Open") { [weak self] in self?.show(first) }) }
+    menu.addItem(ActionItem("Copy" + images) { [weak self] in self?.model.copy(shots) })
+    menu.addItem(
+      ActionItem("Show in Finder") { [weak self] in
+        let urls = shots.filter(\.file.current).map(\.file.url)
+        if urls.isEmpty { self?.model.warn("Original unavailable") } else { self?.reveal(urls) }
+      })
+    menu.addItem(.separator())
+    menu.addItem(
+      ActionItem("Remove" + images + " from Tray") { [weak self] in self?.model.remove(shots) })
+    menu.addItem(
+      ActionItem("Move" + images + " to Trash", danger: true) { [weak self] in
+        self?.model.trash(shots)
+      })
+    return menu
+  }
+  func menu(_ menu: NSMenu, willHighlight item: NSMenuItem?) {
+    for case let row as ActionItem in menu.items { row.tint(highlighted: row === item) }
+  }
   func trayMenu() -> NSMenu {
     let root = NSMenu()
     root.delegate = self
@@ -155,6 +206,9 @@ extension Controller {
   }
   func menuWillOpen(_ menu: NSMenu) {
     menuOpen = true
+    #if TESTS
+      menuOpened?(menu)
+    #endif
     if welcome?.playing == true { finishWelcome() }
     idleDeadline = nil
   }

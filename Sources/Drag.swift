@@ -4,6 +4,11 @@ import SwiftUI
 final class GrabView: NSView, NSDraggingSource {
   private static var activeSource: GrabView?
   static var dragging: Bool { activeSource != nil }
+  // Every image, stack and batch header answers a right-click with the same menu.
+  static var menuProvider: (([Shot]) -> NSMenu?)?
+  override func menu(for event: NSEvent) -> NSMenu? {
+    shots.isEmpty ? nil : Self.menuProvider?(shots)
+  }
   var click: () -> Void = {}
   var modifiedClick: ((Bool) -> Void)?
   private var modifiers: NSEvent.ModifierFlags = []
@@ -33,6 +38,10 @@ final class GrabView: NSView, NSDraggingSource {
   }
   override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
   override func mouseDown(with e: NSEvent) {
+    if e.modifierFlags.contains(.control), let menu = menu(for: e) {
+      NSMenu.popUpContextMenu(menu, with: e, for: self)
+      return
+    }
     start = e.locationInWindow
     modifiers = e.modifierFlags
     press?(true)

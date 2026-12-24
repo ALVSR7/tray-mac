@@ -20,6 +20,11 @@ struct Original: Codable, Hashable {
     nanos = s.st_mtimespec.tv_nsec
   }
   var current: Bool { Original(url) == self }
+  // The same path can be spelled two ways (/var and /private/var), so compare the file itself.
+  func isSameFile(as other: Original) -> Bool {
+    inode == other.inode && size == other.size && seconds == other.seconds && nanos == other.nanos
+      && url.lastPathComponent == other.url.lastPathComponent
+  }
   func thumbnail(limit: Int = 480) -> CGImage? {
     guard size > 0, current,
       let source = CGImageSourceCreateWithURL(url as CFURL, nil),
@@ -125,6 +130,7 @@ final class Intake {
   private var known = [URL: [URL: Original]]()
   private var candidates = [URL: (file: Original, since: Double, started: Double, folder: URL)]()
   private var ready = [Incoming]()
+  private var expected = [Original]()
   private var lastDrop = 0.0
   private var scheduled = false
   private var running = false
@@ -170,6 +176,10 @@ final class Intake {
       onReady()
     }
   }
+  // Files coming back from the Trash are already in the Inbox, so they are not new arrivals.
+  func expect(_ files: [Original]) {
+    queue.async { [self] in expected += files }
+  }
   func stop() {
     queue.async { [self] in
       running = false
@@ -192,7 +202,10 @@ final class Intake {
       let paths = Set(entries.map(\.absoluteURL))
       if let previous = downloadPaths {
         let time = now
-        let added = paths.subtracting(previous)
+        let added = paths.subtracting(previous).filter { url in
+          guard !expected.isEmpty, let file = Original(url) else { return true }
+          return !expected.contains { $0.isSameFile(as: file) }
+        }
         let tagged = added.filter(folders.confirmedDrop)
         let arrivals = Set(tagged.compactMap(Original.init))
         if !arrivals.isEmpty { receivedDrop(arrivals, time) }
@@ -221,6 +234,10 @@ final class Intake {
     let gone = previous.compactMap { url, file in snapshot[url] != file ? file : nil }
     if !gone.isEmpty { removed(gone) }
     for (url, file) in snapshot where previous[url] != file {
+      if let index = expected.firstIndex(where: { $0.isSameFile(as: file) }) {
+        expected.remove(at: index)
+        continue
+      }
       candidates[url] = (file, now, now, folder)
     }
     schedule()

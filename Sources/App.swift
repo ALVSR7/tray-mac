@@ -53,9 +53,13 @@ final class TrayPanel: NSPanel {
   var screen: NSScreen!
   var timer: Timer?
   private var dismissalMonitors = [Any]()
+  var reveal: ([URL]) -> Void = { NSWorkspace.shared.activateFileViewerSelecting($0) }
   var item: NSStatusItem!
   let quiet = QuietAirDrop()
   var intake: Intake?
+  #if TESTS
+    var menuOpened: ((NSMenu) -> Void)?
+  #endif
   var blocked = Set<URL>()
   var generation = 0
   var peekTask: Task<Void, Never>?
@@ -79,6 +83,7 @@ final class TrayPanel: NSPanel {
     model.theme = TrayTheme.read(preferences)
     model.autoCopy = preferences.bool(forKey: Self.autoCopyKey)
     model.host = self
+    GrabView.menuProvider = { [weak self] in self?.imageMenu($0) }
     screen = NSScreen.main ?? NSScreen.screens[0]
     tray = panel(size, Tray(m: model))
     item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)

@@ -30,12 +30,136 @@ let actionBlue = Color(red: 0.015, green: 0.38, blue: 0.88)
   @Published var notice: String?
   private var copyTask: Task<Void, Never>?
   private var clearNotice: Task<Void, Never>?
-  func warn(_ message: String) {
-    notice = message
+  func warn(_ message: String) { announce(message, undo: nil) }
+  private func announce(_ message: String, undo: Trashed?) {
+    withAnimation(small) {
+      notice = message
+      trashed = undo
+    }
     clearNotice?.cancel()
     clearNotice = Task {
-      try? await Task.sleep(for: .seconds(4))
-      if !Task.isCancelled { notice = nil }
+      try? await Task.sleep(for: .seconds(undo == nil ? 4 : 6))
+      // Never take Undo away while the pointer is on it.
+      while !Task.isCancelled && overNotice { try? await Task.sleep(for: .milliseconds(400)) }
+      if !Task.isCancelled { closeNotice() }
+    }
+  }
+  private func closeNotice() {
+    clearNotice?.cancel()
+    overNotice = false
+    withAnimation(small) {
+      notice = nil
+      trashed = nil
+    }
+  }
+  var overNotice = false
+  var noticeRect = CGRect.zero
+  // An opened stack can reach higher than usual, so the message moves above it.
+  var noticeBottom: CGFloat {
+    var bottom: CGFloat = 305
+    if mode == 2 {
+      bottom = DockLayout.panelInset + panelHeight + 12
+    } else if unfolded, let b = floating {
+      bottom = max(bottom, size.height - grid(b).bounds.minY + 26)
+    }
+    return min(bottom, canvasHeight - 44)
+  }
+
+  // Everything trashed, or removed from Tray, while the message is up. One Undo brings it back.
+  struct Trashed {
+    let before: [Batch]
+    // The place is where the file went in the Trash. Images only taken off the list never moved.
+    let items: [(shot: Shot, place: URL?)]
+    var moved = true
+  }
+  func remove(_ shots: [Shot]) {
+    guard !shots.isEmpty, !trashing else { return }
+    let earlier = trashed.flatMap { $0.moved ? nil : $0 }
+    let before = earlier.map(undone) ?? groups
+    let items = (earlier?.items ?? []) + shots.map { ($0, nil) }
+    dismiss(shots)
+    announce(
+      items.count == 1 ? "Removed from Tray" : "Removed \(items.count) images from Tray",
+      undo: Trashed(before: before, items: items, moved: false))
+  }
+  @Published private(set) var trashed: Trashed?
+  private var trashing = false
+  private var trashAgain = 0.0
+  var moveToTrash: @Sendable (URL) throws -> URL? = { url in
+    var place: NSURL?
+    try FileManager.default.trashItem(at: url, resultingItemURL: &place)
+    return place as URL?
+  }
+  private func undone(_ t: Trashed) -> [Batch] {
+    let known = Set(t.before.map(\.id))
+    let keep = Set(all.map(\.id)).union(t.items.map(\.shot.id))
+    let arrivedSince = groups.filter { !known.contains($0.id) }
+    return arrivedSince + t.before.compactMap { batch in
+      var b = batch
+      b.shots.removeAll { !keep.contains($0.id) }
+      return b.shots.isEmpty ? nil : b
+    }
+  }
+  func trash(_ shots: [Shot]) {
+    // A fast second click must not take the next image that slides into place.
+    guard !shots.isEmpty, !trashing, CACurrentMediaTime() >= trashAgain else { return }
+    guard shots.allSatisfy(\.file.current) else {
+      warn("Original unavailable. Nothing moved.")
+      return
+    }
+    trashing = true
+    let earlier = trashed.flatMap { $0.moved ? $0 : nil }
+    let before = earlier.map(undone) ?? groups
+    let move = moveToTrash
+    let urls = shots.map(\.file.url)
+    Task {
+      let results = await Task.detached(priority: .userInitiated) {
+        urls.map { url in Result { try move(url) } }
+      }.value
+      trashing = false
+      trashAgain = CACurrentMediaTime() + 0.45
+      var gone = [Shot]()
+      var items = trashed?.moved == true ? trashed!.items : []
+      for (shot, result) in zip(shots, results) {
+        guard case .success(let place) = result else { continue }
+        gone.append(shot)
+        if let place { items.append((shot, place)) }
+      }
+      guard !gone.isEmpty else {
+        warn("Couldn’t move to Trash. Try again.")
+        return
+      }
+      dismiss(gone)
+      let count = max(items.count, gone.count)
+      let failed = shots.count - gone.count
+      announce(
+        failed > 0 ? "Moved \(gone.count) of \(shots.count) to Trash"
+          : count == 1 ? "Moved to Trash" : "Moved \(count) images to Trash",
+        undo: items.isEmpty ? nil : Trashed(before: before, items: items))
+    }
+  }
+  func undoTrash() {
+    guard let t = trashed, !trashing else { return }
+    trashing = true
+    if t.moved { host?.intake?.expect(t.items.map(\.shot.file)) }
+    let moves = t.items.map { (from: $0.place, to: $0.shot.file.url) }
+    Task {
+      let back = await Task.detached(priority: .userInitiated) {
+        // moveItem never replaces a file that has since taken the old name.
+        moves.map { move in
+          guard let from = move.from else { return true }
+          return (try? FileManager.default.moveItem(at: from, to: move.to)) != nil
+        }
+      }.value
+      trashing = false
+      let items = zip(t.items, back).filter { $0.1 }.map { $0.0 }
+      withAnimation(flow) { groups = undone(Trashed(before: t.before, items: items)) }
+      history?.save(groups)
+      if items.count == t.items.count {
+        closeNotice()
+      } else {
+        warn("Couldn’t put back \(t.items.count - items.count). Look in the Trash.")
+      }
     }
   }
   var hidden: Int { chosen.filter { filter != 0 && (filter == 2) != $0.phone }.count }
@@ -319,6 +443,7 @@ let actionBlue = Color(red: 0.015, green: 0.38, blue: 0.88)
   func hit(_ p: CGPoint) -> Bool {
     if let bar = stackBar, Capsule().path(in: bar).contains(p) { return true }
     if Capsule().path(in: dockFrame).contains(p) { return true }
+    if trashed != nil && noticeRect.contains(p) { return true }
     if let b = floating {
       if alternative {
         return grid(b).contains(p) || collapseRect(b).contains(p)

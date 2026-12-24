@@ -108,6 +108,7 @@ import UniformTypeIdentifiers
     }
     try await checkInbox(root: root, board: board, pref: pref)
     if ProcessInfo.processInfo.environment["TRAY_INBOX_ONLY"] == "1" { return }
+    try await checkMenu(root: root)
     let mac = try fixture(root.appendingPathComponent("Screenshot – A.png"), 3456, 2234, 1)
     let phones = try (0..<8).map { i in
       try fixture(root.appendingPathComponent("IMG_\(1000+i).png"), 1206, 2622, i + 2)
