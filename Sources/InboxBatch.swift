@@ -151,7 +151,7 @@ struct InboxBatch: View {
   }
 
   var body: some View {
-    let available = m.panelHeight - 59 - (m.choosing ? 44 : 0)
+    let available = m.panelHeight - 59 - InboxLayout.footer
     let expandedHeight = 31 + (count > 3 ? PhoneRow.gridHeight : PhoneRow.tileHeight)
     VStack(spacing: 0) {
       header.padding(.bottom, 5)

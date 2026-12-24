@@ -44,7 +44,7 @@ The command builds the new version, closes Tray, backs up the old app and reopen
 
 ## Using Tray
 
-Click the capsule in the bottom-right corner to reopen recent captures. Hover over a thumbnail and click its circle to select it, then drag the whole selection or press ⌘C. Drag an AirDrop batch by its header.
+Click the capsule in the bottom corner to reopen recent captures. Hover over a thumbnail and click its circle to select it, then drag the whole selection or press ⌘C. Drag an AirDrop batch by its header.
 
 - **Auto-Copy** is off by default. Turn it on in the menu bar to copy only the latest Mac screenshot or an entire AirDrop batch, even when Tray is hidden. Mac retakes stay separate. Shift-click to select a range for copying or dragging.
 - **Chose Later?** Click the stacked rectangles in the menu bar and choose **Set Up Tray…**.
@@ -52,7 +52,7 @@ Click the capsule in the bottom-right corner to reopen recent captures. Hover ov
 - **Close Downloads After AirDrop** is optional and off by default. Turning it on requests permission to control Finder. You can decline and still collect, copy and drag images.
 - **Two screenshot previews?** Press ⌘⇧5, open Options and turn off Show Floating Thumbnail. You can turn it back on anytime.
 
-The automatic tour uses sample images and leaves your clipboard alone. Click or press Escape to skip it. Use the menu bar to replay it, switch themes or change the 60-second preview timeout.
+The automatic tour uses sample images and leaves your clipboard alone. Click or press Escape to skip it. Use the menu bar, or the gear in the corner of the Inbox, to replay it, switch themes, choose a side with **Position** or change the 60-second preview timeout. **Hide Menu Bar Icon** leaves the gear as the way in. If Tray itself is hidden too, the icon comes back.
 
 ## Files and privacy
 

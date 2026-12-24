@@ -27,7 +27,7 @@ struct WelcomeView: View {
           Tray(m: tour.samples)
             .allowsHitTesting(false).accessibilityHidden(true)
             .opacity(phase >= .landed ? 1 : 0)
-            .frame(width: w, height: h, alignment: .bottomTrailing)
+            .frame(width: w, height: h, alignment: tour.samples.side.corner)
           TourIllustration(tour: tour, width: w, height: h)
         }
         if phase < .landed {
@@ -40,7 +40,7 @@ struct WelcomeView: View {
               .resizable().frame(width: flying ? 26 : 84, height: flying ? 26 : 84)
               .offset(y: flying ? 0 : 65 - tour.cardHeight / 2)
           }
-          .position(x: flying ? w - 66 : w / 2, y: flying ? h - 41.5 : h / 2)
+          .position(x: flying ? (tour.samples.side == .right ? w - 66 : 66) : w / 2, y: flying ? h - 41.5 : h / 2)
           .animation(reduced ? nil : .timingCurve(0.3, 0, 0.2, 1, duration: 0.55), value: flying)
         }
         if tour.playing && phase >= .landed {
@@ -50,7 +50,7 @@ struct WelcomeView: View {
               Image(systemName: "escape").font(.system(size: 10))
             }.padding(.horizontal, 12).frame(height: 29).welcomeGlass(16)
           }.buttonStyle(.plain).keyboardShortcut(.cancelAction)
-            .position(x: 54, y: h - 41)
+            .position(x: tour.samples.side == .right ? 54 : w - 54, y: h - 41)
         }
       }.frame(width: w, height: h).environment(\.colorScheme, .light)
     }
@@ -125,13 +125,16 @@ private struct TourIllustration: View {
   let height: CGFloat
   private var phase: WelcomeTour.Phase { tour.phase }
   private var model: Model { tour.samples }
-  private var dock: CGPoint { CGPoint(x: width - 66, y: height - 41.5) }
+  private var onRight: Bool { model.side == .right }
+  private var dock: CGPoint { CGPoint(x: onRight ? width - 66 : 66, y: height - 41.5) }
   private var grip: CGPoint {
     let h = model.all.first.map { model.tileSize($0, count: 1).height } ?? 150
-    return CGPoint(x: width - 360, y: height - DockLayout.panelInset - model.panelHeight + 87 + h)
+    return CGPoint(x: onRight ? width - 360 : 44, y: height - DockLayout.panelInset - model.panelHeight + 87 + h)
   }
   private var destination: CGPoint {
-    CGPoint(x: max(112, width - 645), y: height - DockLayout.panelInset - model.panelHeight / 2)
+    CGPoint(
+      x: onRight ? max(112, width - 645) : min(width - 112, 645),
+      y: height - DockLayout.panelInset - model.panelHeight / 2)
   }
   private var dragTarget: CGPoint { phase < .drag ? grip : destination }
   var body: some View {
@@ -139,29 +142,31 @@ private struct TourIllustration: View {
       Color.clear
       if phase >= .batch && phase <= .copied, let group = model.floating {
         let rect = model.stickyRect(group).offsetBy(
-          dx: width - size.width, dy: height - size.height)
+          dx: onRight ? width - size.width : 0, dy: height - size.height)
         RoundedRectangle(cornerRadius: 17).stroke(.white.opacity(0.7), lineWidth: 1)
           .frame(width: rect.width + 35, height: rect.height + 25)
-          .position(x: rect.midX + 10, y: rect.midY - 6)
+          .position(x: rect.midX + 10 * model.side.outward, y: rect.midY - 6)
         HStack(spacing: 14) {
+          if !onRight { Image(systemName: "arrow.left").foregroundStyle(actionBlue) }
           VStack(alignment: .leading, spacing: 3) {
             Text("Sample AirDrop").fontWeight(.semibold)
             Text("Copy or drag all three.").font(.system(size: 12)).foregroundStyle(.secondary)
           }
-          Image(systemName: "arrow.right").foregroundStyle(actionBlue)
+          if onRight { Image(systemName: "arrow.right").foregroundStyle(actionBlue) }
         }.padding(.horizontal, 15).frame(height: 54).welcomeGlass(19)
-          .position(x: rect.minX - 111, y: rect.midY)
+          .position(x: onRight ? rect.minX - 111 : rect.maxX + 111, y: rect.midY)
         if phase == .copy { pointer(x: rect.midX + 15, y: rect.midY + 6) }
       }
       if phase == .capsule {
         Capsule().stroke(.white.opacity(0.78), lineWidth: 1).frame(width: 98, height: 51).position(
           dock)
         HStack {
+          if !onRight { Image(systemName: "arrow.left").foregroundStyle(actionBlue) }
           Text("Recent captures")
-          Image(systemName: "arrow.right").foregroundStyle(actionBlue)
+          if onRight { Image(systemName: "arrow.right").foregroundStyle(actionBlue) }
         }
         .fontWeight(.medium).padding(.horizontal, 14).frame(height: 38).welcomeGlass(20)
-        .position(x: dock.x - 146, y: dock.y)
+        .position(x: dock.x - 146 * model.side.outward, y: dock.y)
         pointer(x: dock.x + 12, y: dock.y + 7)
       }
       if phase >= .lift && phase <= .drop {

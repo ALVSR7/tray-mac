@@ -366,9 +366,13 @@ struct Gallery: View {
             }
           }
       }
-      if m.choosing {
+      if !m.choosing {
+        SymbolButton(icon: "gearshape", label: "Settings") { m.host?.showSettings() }
+          .frame(maxWidth: .infinity, alignment: .trailing).padding(.trailing, 13)
+          .frame(height: InboxLayout.footer)
+      } else {
         Divider()
-        SelectionBar(m: m).padding(.leading, 21).padding(.trailing, 13).frame(height: 43)
+        SelectionBar(m: m).padding(.leading, 21).padding(.trailing, 13).frame(height: InboxLayout.footer - 1)
       }
     }.frame(width: 360, height: m.panelHeight)
       .glassEffect(glacier ? .identity : .regular, in: .rect(cornerRadius: 26))
@@ -561,7 +565,7 @@ private struct Deck: View, Animatable {
       ForEach(grid.indices(in: index), id: \.self) { i in
         face(batch.shots[i], i, inGrid: true)
       }
-    }.frame(width: grid.bounds.width, alignment: .trailing)
+    }.frame(width: grid.bounds.width, alignment: m.side.row)
   }
   @ViewBuilder var expandedRows: some View {
     let layout = grid
@@ -599,7 +603,7 @@ private struct Deck: View, Animatable {
   var body: some View {
     let p = travel
     let r = rect
-    ZStack(alignment: .bottomTrailing) {
+    ZStack(alignment: m.side.corner) {
       if multiRow && (open || p > 0) {
         expandedRows
           .allowsHitTesting(open)
@@ -622,7 +626,8 @@ private struct Deck: View, Animatable {
         Button {
           m.toggleSpread()
         } label: {
-          Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold))
+          Image(systemName: m.side == .right ? "chevron.right" : "chevron.left")
+            .font(.system(size: 10, weight: .semibold))
             .foregroundStyle(.black.opacity(0.83)).frame(width: 24, height: 24)
             .background(.white.opacity(0.94), in: Circle())
             .glassEffect(.regular.interactive(), in: .circle)
@@ -631,7 +636,7 @@ private struct Deck: View, Animatable {
             .frame(width: collapse.width, height: collapse.height).contentShape(Rectangle())
         }.buttonStyle(Tactile()).accessibilityLabel("Collapse screenshots")
           .help("Collapse screenshots")
-          .offset(x: collapse.midX - r.midX - (m.reduced ? 0 : 5 * (1 - p)))
+          .offset(x: collapse.midX - r.midX - (m.reduced ? 0 : 5 * (1 - p) * m.side.outward))
           .opacity(segment(p, 0.68, 0.98)).allowsHitTesting(open && p > 0.68)
           .accessibilityHidden(!open).zIndex(3)
         Button {
@@ -656,6 +661,7 @@ struct ReturnFlight: View {
   let event: Model.Exit
   let rect: CGRect
   let images: [NSImage]
+  let side: TraySide
   var body: some View {
     TimelineView(.animation(minimumInterval: 1.0 / 120)) { _ in
       let t = min(1, max(0, (CACurrentMediaTime() - event.start) / event.duration))
@@ -663,7 +669,7 @@ struct ReturnFlight: View {
       let q = 1 - p
       let w = rect.width * (1 - 0.8 * p)
       let h = rect.height * (1 - 0.8 * p)
-      let x = rect.midX * q + (DockLayout.frame.midX - 9) * p
+      let x = rect.midX * q + (side.place(DockLayout.frame).midX - 9) * p
       let y = rect.midY * q + DockLayout.frame.midY * p
       let fan: Double = event.spread ? q * q : 0
       let ratio = images[0].size.width / images[0].size.height
@@ -687,7 +693,7 @@ struct ReturnFlight: View {
             .shadow(color: .black.opacity(0.14 * q), radius: 5 * q, y: 2 * q)
             .scaleEffect(1 + (pose.scale - 1) * fan)
             .rotationEffect(.degrees(pose.angle * fan))
-            .offset(x: pose.x * fan, y: pose.y * fan)
+            .offset(x: pose.x * fan * side.outward, y: pose.y * fan)
         }
       }.opacity(min(1, q * 1.5)).position(x: x, y: y)
     }.allowsHitTesting(false).accessibilityHidden(true)
@@ -721,13 +727,13 @@ private struct CopiedPill: View {
 struct RecentLayer: View {
   @ObservedObject var m: Model
   var body: some View {
-    ZStack(alignment: .bottomTrailing) {
+    ZStack(alignment: m.side.corner) {
       if let e = m.departing {
         ReturnFlight(
           kind: m.fanStyle, event: e, rect: m.stickyRect(e.batch),
-          images: e.batch.shots.prefix(3).map { $0.preview }
+          images: e.batch.shots.prefix(3).map { $0.preview }, side: m.side
         )
-        .frame(width: 410, height: size.height).id(e.batch.id).transition(.identity)
+        .frame(width: size.width, height: size.height).id(e.batch.id).transition(.identity)
       }
       if let b = m.floating {
         let r = m.stickyRect(b)
@@ -750,7 +756,7 @@ struct RecentLayer: View {
               .transition(m.reduced ? .opacity : .opacity.combined(with: .offset(y: 3)))
           }
         }
-        .padding(.trailing, 410 - r.maxX)
+        .padding(m.side.edge, m.side == .right ? size.width - r.maxX : r.minX)
         .padding(.bottom, size.height - r.maxY)
         .id(b.id)
         .transition(
@@ -758,7 +764,7 @@ struct RecentLayer: View {
             ? .opacity
             : .asymmetric(insertion: arrive, removal: .opacity.animation(.easeOut(duration: 0.09))))
       }
-    }.frame(width: 410, height: m.canvasHeight, alignment: .bottomTrailing)
+    }.frame(width: size.width, height: m.canvasHeight, alignment: m.side.corner)
   }
 }
 private struct CapsulePress: ButtonStyle {
@@ -850,19 +856,21 @@ struct Tray: View {
   var entrance: AnyTransition {
     m.reduced
       ? .opacity
-      : .scale(scale: 0.9, anchor: .bottomTrailing).combined(with: .offset(y: 7)).combined(
+      : .scale(scale: 0.9, anchor: m.side.anchor).combined(with: .offset(y: 7)).combined(
         with: .opacity)
   }
   var body: some View {
-    ZStack(alignment: .bottomTrailing) {
+    ZStack(alignment: m.side.corner) {
       RecentLayer(m: m)
       if m.mode == 2 {
-        Gallery(m: m).padding(.bottom, DockLayout.panelInset).transition(entrance)
+        Gallery(m: m).padding(.bottom, DockLayout.panelInset)
+          .padding(m.side.edge, DockLayout.trailing).transition(entrance)
       }
       if let message = m.notice {
         Text(message).font(.system(size: 13, weight: .medium)).padding(12).background(
           .regularMaterial, in: Capsule()
-        ).padding(.bottom, m.mode == 2 ? m.panelHeight + 85 : 305).allowsHitTesting(false)
+        ).padding(.bottom, m.mode == 2 ? min(DockLayout.panelInset + m.panelHeight + 12, m.canvasHeight - 44) : 305)
+          .padding(m.side.edge, DockLayout.trailing).allowsHitTesting(false)
       }
       if let bar = m.stackBar {
         SelectionBar(m: m)
@@ -870,13 +878,13 @@ struct Tray: View {
           .frame(width: bar.width, height: bar.height)
           .background(.white.opacity(0.30), in: Capsule())
           .glassEffect(.regular, in: Capsule())
-          .padding(.trailing, DockLayout.frame.maxX - bar.maxX)
+          .padding(m.side.edge, m.side == .right ? size.width - bar.maxX : bar.minX)
           .padding(.bottom, DockLayout.bottom)
           .transition(.opacity)
       }
-      DockControl(m: m)
-    }.padding(.trailing, DockLayout.trailing).frame(
-      width: size.width, height: m.canvasHeight, alignment: .bottomTrailing
+      DockControl(m: m).padding(m.side.edge, DockLayout.trailing)
+    }.frame(
+      width: size.width, height: m.canvasHeight, alignment: m.side.corner
     )
     .environment(\.colorScheme, .light)
   }

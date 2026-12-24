@@ -394,7 +394,7 @@ import SwiftUI
   precondition(m.expandedBatchID == three.id)
   print(
     "PASS header and tile drag, chevron, two rows of three, Copy all, collapse and expand older")
-  precondition(center(header(six)).y < 485)
+  precondition(center(header(six)).y < 485 + InboxLayout.footer)
   disclosure(six)
   await settle("switch")
   precondition(m.expandedBatchID == six.id && grabs(six).filter({ $0.shots.count == 1 }).count == 6)
