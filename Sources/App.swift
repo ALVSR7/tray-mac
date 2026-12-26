@@ -85,7 +85,6 @@ final class TrayPanel: NSPanel {
   }
   func applicationDidFinishLaunching(_ notification: Notification) {
     model.theme = TrayTheme.read(preferences)
-    model.side = TraySide.read(preferences)
     model.autoCopy = preferences.bool(forKey: Self.autoCopyKey)
     model.host = self
     screen = NSScreen.main ?? NSScreen.screens[0]
@@ -359,8 +358,8 @@ final class TrayPanel: NSPanel {
     tray.setFrame(
       // Sit at the true screen edge, beside the Dock, instead of above it.
       CGRect(
-        x: model.side == .right ? f.maxX - size.width : f.minX, y: screen.frame.minY,
-        width: size.width, height: model.canvasHeight),
+        x: f.maxX - size.width, y: screen.frame.minY, width: size.width,
+        height: model.canvasHeight),
       display: true)
     if !trayHidden && welcome == nil && !needsSetup {
       track()

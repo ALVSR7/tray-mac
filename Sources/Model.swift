@@ -2,25 +2,7 @@ import AppKit
 import SwiftUI
 
 let size = CGSize(width: 432, height: 640)
-// Which bottom corner holds the tray. Layout is worked out for the right side, then mirrored.
-enum TraySide: String, CaseIterable {
-  case left = "Left"
-  case right = "Right"
-  static let key = "traySide"
-  static func read(_ preferences: UserDefaults) -> Self {
-    preferences.string(forKey: key).flatMap(Self.init(rawValue:)) ?? .right
-  }
-  func place(_ r: CGRect) -> CGRect {
-    self == .right ? r : CGRect(x: size.width - r.maxX, y: r.minY, width: r.width, height: r.height)
-  }
-  // Points away from the middle of the screen on either side.
-  var outward: CGFloat { self == .right ? 1 : -1 }
-  var edge: Edge.Set { self == .right ? .trailing : .leading }
-  var corner: Alignment { self == .right ? .bottomTrailing : .bottomLeading }
-  var anchor: UnitPoint { self == .right ? .bottomTrailing : .bottomLeading }
-  var row: Alignment { self == .right ? .trailing : .leading }
-}
-// Drawing and pointer tracking share this bottom-corner anchor, even on tall displays.
+// Drawing and pointer tracking share this bottom-right anchor, even on tall displays.
 enum DockLayout {
   static let trailing: CGFloat = 6
   static let bottom: CGFloat = 6
@@ -141,7 +123,6 @@ let actionBlue = Color(red: 0.015, green: 0.38, blue: 0.88)
     didSet { updateRangePreview() }
   }
   @Published var room: CGFloat = size.height
-  @Published var side = TraySide.right
   // After the chosen delay the capsule closes down to its arrow. The Inbox keeps the images.
   @Published var thumbsHidden = false
   var resting: Bool { mode == 0 && (groups.isEmpty || thumbsHidden) }
@@ -160,7 +141,7 @@ let actionBlue = Color(red: 0.015, green: 0.38, blue: 0.88)
     if oldCorner != grid(batch).closeCenter { objectWillChange.send() }
   }
   func grid(_ batch: Batch) -> StackGrid {
-    StackGrid(count: batch.shots.count, card: stickyRect(batch), room: room, scrollY: gridScrollY, side: side)
+    StackGrid(count: batch.shots.count, card: stickyRect(batch), room: room, scrollY: gridScrollY)
   }
   var ack: Task<Void, Never>?
 
@@ -264,14 +245,14 @@ let actionBlue = Color(red: 0.015, green: 0.38, blue: 0.88)
       // just enough to keep Collapse (32 points) on screen.
       let centered = dock.midX - 7.5 - 39.5
       let x = open ? min(centered, size.width - 2 - 32 - 79) : centered
-      return side.place(CGRect(x: x, y: dock.minY - 22 - 172, width: 79, height: 172))
+      return CGRect(x: x, y: dock.minY - 22 - 172, width: 79, height: 172)
     }
     let r = ratio(b.shots[0])
     let h = min(149, 172 / r)
     let w = max(76, h * r)
     let height = max(76, h)
     let x = min(dock.midX - w / 2, dock.maxX - w)
-    return side.place(CGRect(x: x, y: dock.minY - 14 - height, width: w, height: height))
+    return CGRect(x: x, y: dock.minY - 14 - height, width: w, height: height)
   }
   func announce(_ b: Batch) {
     settle?.cancel()
@@ -328,16 +309,15 @@ let actionBlue = Color(red: 0.015, green: 0.38, blue: 0.88)
   // Render and hit-test the same offset, including the gentle lift on hover.
   func stackPose(_ batch: Batch, _ index: Int) -> Pose {
     var pose = Pose(fanStyle, index, batch.shots.count)
-    pose.x *= side.outward
     if !reduced && !unfolded && hot == batch.shots.first?.id {
-      pose.x += CGFloat(index) * (fanStyle == 3 ? -3.25 : 3.25) * side.outward
+      pose.x += CGFloat(index) * (fanStyle == 3 ? -3.25 : 3.25)
     }
     return pose
   }
   func collapseRect(_ batch: Batch) -> CGRect {
     let r = cardRect(batch, open: true)
     // Keep the whole hit target outside the last screenshot's Copy control.
-    return CGRect(x: side == .right ? r.maxX : r.minX - 32, y: r.midY - 16, width: 32, height: 32)
+    return CGRect(x: r.maxX, y: r.midY - 16, width: 32, height: 32)
   }
   func overStack(_ batch: Batch, _ p: CGPoint) -> Bool {
     let r = stickyRect(batch)
@@ -351,12 +331,10 @@ let actionBlue = Color(red: 0.015, green: 0.38, blue: 0.88)
   var stackBar: CGRect? {
     guard mode == 0, unfolded, choosing else { return nil }
     let dock = DockLayout.frame
-    return side.place(CGRect(x: dock.minX - 296, y: dock.minY, width: 286, height: dock.height))
+    return CGRect(x: dock.minX - 296, y: dock.minY, width: 286, height: dock.height)
   }
   var dockFrame: CGRect {
-    side.place(
-      mode == 2
-        ? DockLayout.collapseFrame : resting ? DockLayout.restFrame : DockLayout.frame)
+    mode == 2 ? DockLayout.collapseFrame : resting ? DockLayout.restFrame : DockLayout.frame
   }
   func hit(_ p: CGPoint) -> Bool {
     if let bar = stackBar, Capsule().path(in: bar).contains(p) { return true }
@@ -379,9 +357,9 @@ let actionBlue = Color(red: 0.015, green: 0.38, blue: 0.88)
   }
   var panelHeight: CGFloat { min(470 + InboxLayout.footer, room - 110) }
   var inboxFrame: CGRect {
-    side.place(CGRect(
+    CGRect(
       x: DockLayout.frame.maxX - 360, y: size.height - DockLayout.panelInset - panelHeight,
-      width: 360, height: panelHeight))
+      width: 360, height: panelHeight)
   }
   func show(_ source: Int = 0) {
     host?.closePreview()

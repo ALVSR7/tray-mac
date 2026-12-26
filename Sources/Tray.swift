@@ -571,7 +571,7 @@ private struct Deck: View, Animatable {
       ForEach(grid.indices(in: index), id: \.self) { i in
         face(batch.shots[i], i, inGrid: true)
       }
-    }.frame(width: grid.bounds.width, alignment: m.side.row)
+    }.frame(width: grid.bounds.width, alignment: .trailing)
   }
   @ViewBuilder var expandedRows: some View {
     let layout = grid
@@ -609,7 +609,7 @@ private struct Deck: View, Animatable {
   var body: some View {
     let p = travel
     let r = rect
-    ZStack(alignment: m.side.corner) {
+    ZStack(alignment: .bottomTrailing) {
       if multiRow && (open || p > 0) {
         expandedRows
           .allowsHitTesting(open)
@@ -632,8 +632,7 @@ private struct Deck: View, Animatable {
         Button {
           m.toggleSpread()
         } label: {
-          Image(systemName: m.side == .right ? "chevron.right" : "chevron.left")
-            .font(.system(size: 10, weight: .semibold))
+          Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold))
             .foregroundStyle(.black.opacity(0.83)).frame(width: 24, height: 24)
             .background(.white.opacity(0.94), in: Circle())
             .glassEffect(.regular.interactive(), in: .circle)
@@ -642,7 +641,7 @@ private struct Deck: View, Animatable {
             .frame(width: collapse.width, height: collapse.height).contentShape(Rectangle())
         }.buttonStyle(Tactile()).accessibilityLabel("Collapse screenshots")
           .help("Collapse screenshots")
-          .offset(x: collapse.midX - r.midX - (m.reduced ? 0 : 5 * (1 - p) * m.side.outward))
+          .offset(x: collapse.midX - r.midX - (m.reduced ? 0 : 5 * (1 - p)))
           .opacity(segment(p, 0.68, 0.98)).allowsHitTesting(open && p > 0.68)
           .accessibilityHidden(!open).zIndex(3)
         Button {
@@ -667,7 +666,6 @@ struct ReturnFlight: View {
   let event: Model.Exit
   let rect: CGRect
   let images: [NSImage]
-  let side: TraySide
   let target: CGPoint
   var body: some View {
     TimelineView(.animation(minimumInterval: 1.0 / 120)) { _ in
@@ -700,7 +698,7 @@ struct ReturnFlight: View {
             .shadow(color: .black.opacity(0.14 * q), radius: 5 * q, y: 2 * q)
             .scaleEffect(1 + (pose.scale - 1) * fan)
             .rotationEffect(.degrees(pose.angle * fan))
-            .offset(x: pose.x * fan * side.outward, y: pose.y * fan)
+            .offset(x: pose.x * fan, y: pose.y * fan)
         }
       }.opacity(min(1, q * 1.5)).position(x: x, y: y)
     }.allowsHitTesting(false).accessibilityHidden(true)
@@ -734,14 +732,14 @@ private struct CopiedPill: View {
 struct RecentLayer: View {
   @ObservedObject var m: Model
   var body: some View {
-    ZStack(alignment: m.side.corner) {
+    ZStack(alignment: .bottomTrailing) {
       if let e = m.departing {
         ReturnFlight(
           kind: m.fanStyle, event: e, rect: m.stickyRect(e.batch),
-          images: e.batch.shots.prefix(3).map { $0.preview }, side: m.side,
+          images: e.batch.shots.prefix(3).map { $0.preview },
           // Land on the thumbnails, or on the arrow when the images are being put away.
           target: CGPoint(
-            x: m.side.place(m.resting ? DockLayout.restFrame : DockLayout.frame).midX
+            x: (m.resting ? DockLayout.restFrame : DockLayout.frame).midX
               - (m.resting ? 0 : 9), y: DockLayout.frame.midY)
         )
         .frame(width: size.width, height: size.height).id(e.batch.id).transition(.identity)
@@ -767,7 +765,7 @@ struct RecentLayer: View {
               .transition(m.reduced ? .opacity : .opacity.combined(with: .offset(y: 3)))
           }
         }
-        .padding(m.side.edge, m.side == .right ? size.width - r.maxX : r.minX)
+        .padding(.trailing, size.width - r.maxX)
         .padding(.bottom, size.height - r.maxY)
         .id(b.id)
         .transition(
@@ -775,7 +773,7 @@ struct RecentLayer: View {
             ? .opacity
             : .asymmetric(insertion: arrive, removal: .opacity.animation(.easeOut(duration: 0.09))))
       }
-    }.frame(width: size.width, height: m.canvasHeight, alignment: m.side.corner)
+    }.frame(width: size.width, height: m.canvasHeight, alignment: .bottomTrailing)
   }
 }
 private struct CapsulePress: ButtonStyle {
@@ -835,7 +833,7 @@ private struct DockControl: View {
       }.frame(
         width: m.mode == 2 || m.resting ? m.dockFrame.width : DockLayout.width, alignment: .trailing
       )
-        .frame(width: m.dockFrame.width, height: m.dockFrame.height, alignment: m.side.row)
+        .frame(width: m.dockFrame.width, height: m.dockFrame.height, alignment: .trailing)
         .clipShape(Capsule())
         .foregroundStyle(glacier ? GlacierGel.ink : glassInk)
         .shadow(color: glacier ? .white.opacity(0.5) : .clear, radius: 0.5, y: 0.5)
@@ -873,21 +871,21 @@ struct Tray: View {
   var entrance: AnyTransition {
     m.reduced
       ? .opacity
-      : .scale(scale: 0.9, anchor: m.side.anchor).combined(with: .offset(y: 7)).combined(
+      : .scale(scale: 0.9, anchor: .bottomTrailing).combined(with: .offset(y: 7)).combined(
         with: .opacity)
   }
   var body: some View {
-    ZStack(alignment: m.side.corner) {
+    ZStack(alignment: .bottomTrailing) {
       RecentLayer(m: m)
       if m.mode == 2 {
         Gallery(m: m).padding(.bottom, DockLayout.panelInset)
-          .padding(m.side.edge, DockLayout.trailing).transition(entrance)
+          .padding(.trailing, DockLayout.trailing).transition(entrance)
       }
       if let message = m.notice {
         Text(message).font(.system(size: 13, weight: .medium)).padding(12).background(
           .regularMaterial, in: Capsule()
         ).padding(.bottom, m.mode == 2 ? min(DockLayout.panelInset + m.panelHeight + 12, m.canvasHeight - 44) : 305)
-          .padding(m.side.edge, DockLayout.trailing).allowsHitTesting(false)
+          .padding(.trailing, DockLayout.trailing).allowsHitTesting(false)
       }
       if let bar = m.stackBar {
         SelectionBar(m: m)
@@ -895,13 +893,13 @@ struct Tray: View {
           .frame(width: bar.width, height: bar.height)
           .background(.white.opacity(0.30), in: Capsule())
           .glassEffect(.regular, in: Capsule())
-          .padding(m.side.edge, m.side == .right ? size.width - bar.maxX : bar.minX)
+          .padding(.trailing, size.width - bar.maxX)
           .padding(.bottom, DockLayout.bottom)
           .transition(.opacity)
       }
-      DockControl(m: m).padding(m.side.edge, DockLayout.trailing)
+      DockControl(m: m).padding(.trailing, DockLayout.trailing)
     }.frame(
-      width: size.width, height: m.canvasHeight, alignment: m.side.corner
+      width: size.width, height: m.canvasHeight, alignment: .bottomTrailing
     )
     .environment(\.colorScheme, .light)
   }

@@ -106,7 +106,6 @@ import UniformTypeIdentifiers
       pref.removePersistentDomain(forName: suite)
       try? FileManager.default.removeItem(at: root)
     }
-    try await checkSide(root: root)
     try await checkSettings(root: root, pref: pref)
     try await checkInbox(root: root, board: board, pref: pref)
     if ProcessInfo.processInfo.environment["TRAY_INBOX_ONLY"] == "1" { return }

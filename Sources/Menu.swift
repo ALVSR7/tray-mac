@@ -57,15 +57,6 @@ extension Controller {
       choice.state = theme == model.theme ? .on : .off
     }
     root.addItem(withTitle: themes.title, action: nil, keyEquivalent: "").submenu = themes
-    let sides = NSMenu(title: "Position")
-    for side in TraySide.allCases {
-      let choice = sides.addItem(
-        withTitle: side.rawValue, action: #selector(changeSide(_:)), keyEquivalent: "")
-      choice.target = self
-      choice.representedObject = side
-      choice.state = side == model.side ? .on : .off
-    }
-    root.addItem(withTitle: sides.title, action: nil, keyEquivalent: "").submenu = sides
     let submenu = NSMenu(title: "Hide Preview After")
     for option in PreviewDelay.allCases {
       let choice = submenu.addItem(
@@ -155,16 +146,6 @@ extension Controller {
     preferences.set(theme.rawValue, forKey: TrayTheme.key)
     sender.menu?.items.forEach { $0.state = $0 === sender ? .on : .off }
     item?.menu = trayMenu()  // The change may have come from the Inbox instead.
-  }
-  @objc func changeSide(_ sender: NSMenuItem) {
-    guard let side = sender.representedObject as? TraySide else { return }
-    model.hot = nil
-    model.departing = nil
-    model.side = side
-    preferences.set(side.rawValue, forKey: TraySide.key)
-    sender.menu?.items.forEach { $0.state = $0 === sender ? .on : .off }
-    item?.menu = trayMenu()
-    adjust()
   }
   static let autoCopyKey = "autoCopy"
   @objc func toggleAutoCopy(_ sender: NSMenuItem) {

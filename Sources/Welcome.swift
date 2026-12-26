@@ -144,7 +144,6 @@ extension Controller {
     tray.orderOut(nil)
     let tour = WelcomeTour(
       folders: folders, theme: model.theme, delay: delay, resources: Bundle.main.resourceURL)
-    tour.samples.side = model.side
     welcome = tour
     updateMenuIcon()
     let view = WelcomeView(
