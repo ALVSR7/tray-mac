@@ -48,7 +48,7 @@ struct Actions: View {
     )
     let id = items[0].id
     let small = height < 104
-    let scope = items.count > 1 ? "latest AirDrop (\(items.count) images)" : "screenshot"
+    let scope = items.count > 1 ? "latest stack (\(items.count) images)" : "screenshot"
     ZStack(alignment: .topLeading) {
       ZStack {
         if checked {
@@ -218,10 +218,10 @@ struct Thumb: View {
         }
       }.accessibilityLabel(
         source == 3
-          ? (items.count > 1 ? "Open latest AirDrop" : "Preview latest screenshot")
+          ? (items.count > 1 ? "Open latest stack" : "Preview latest screenshot")
           : source == 0
             ? (shot.phone ? "iPhone screenshot" : "Mac screenshot")
-            : (source == 1 ? "Browse Mac" : "Browse AirDrop"))
+            : (source == 1 ? "Browse Mac" : "Browse incoming images"))
       .accessibilityAction(named: "Select") { if source == 0 { m.select(shot) } }
       if active && !filmstrip { Actions(m: m, items: items, width: w, height: h, sticky: sticky) }
       // Only where it shows. An unseen circle on every tile made opening and scrolling slower.
@@ -315,7 +315,7 @@ struct Gallery: View {
         HStack(spacing: 0) {
           tab("All", 0)
           tab("Mac", 1)
-          tab("AirDrop", 2)
+          tab("Incoming", 2).help("AirDrops and iPhone screenshots")
         }.padding(2.5)
           .background(glacier ? GlacierGel.ink.opacity(0.105) : .black.opacity(0.033), in: Capsule())
           .overlay {

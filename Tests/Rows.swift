@@ -135,5 +135,17 @@ import SwiftUI
   precondition(c.preview?.isVisible == true)
   c.closePreview()
   m.host = nil
+  // iPhone screenshots follow the same rows. Taken together they are a stack, with its own header.
+  m.fold()
+  m.dismiss(m.all)
+  for n in 0..<3 {
+    m.receiveClip([files[n]], stillCurrent: false)
+    m.tuckAway(m.groups[0].id)
+  }
+  precondition(m.groups.count == 3 && m.lines.map { $0.shots.count } == [3] && m.lines[0].loose)
+  m.receiveClip([files[3]], stillCurrent: false)
+  precondition(m.lines.map { $0.shots.count } == [4])
+  m.receiveClip([files[4]], stillCurrent: false)
+  precondition(m.lines.map { $0.shots.count } == [2, 3] && m.lines[0].isBatch && !m.lines[1].isBatch)
   print("PASS a click opens, a later one closes, bursts count once, switching still works")
 }
