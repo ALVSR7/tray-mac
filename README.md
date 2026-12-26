@@ -63,7 +63,9 @@ While the automation is on, screenshots saved to Photos replace your clipboard e
 
 ## Using Tray
 
-Click the capsule in the bottom-right corner to reopen recent captures. Hover over a thumbnail and click its circle to select it, then drag the whole selection or press ⌘C. Drag an AirDrop batch by its header.
+Click the capsule to reopen recent captures. Drag it anywhere, even to another display, and Tray remembers the spot. Everything opens toward the middle of the screen. Use **Position** in the menu bar to keep it in place or send it back to the bottom right.
+
+Hover over a thumbnail and click its circle to select it, then drag the whole selection or press ⌘C. Drag an AirDrop batch by its header.
 
 - **Auto-Copy** is off by default. Turn it on in the menu bar to copy only the latest Mac screenshot or an entire AirDrop batch, even when Tray is hidden. Mac retakes stay separate. Shift-click to select a range for copying or dragging.
 - **Chose Later?** Click the stacked rectangles in the menu bar and choose **Set Up Tray…**.

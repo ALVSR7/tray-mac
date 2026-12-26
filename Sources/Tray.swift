@@ -480,14 +480,14 @@ private struct Deck: View, Animatable {
     // Keep the original offset stack in place until the unfolding cards cover it.
     let pose = m.stackPose(batch, min(n, 2))
     let destination = layout.offset(n)
-    let level = min(4, (layout.count - 1 - n) / layout.maxColumns)
+    let level = min(4, layout.level(n))
     let lag = CGFloat(level) * 0.09
     let progress = inGrid ? max(0, (travel - lag) / (1 - lag)) : (multiRow ? 0 : travel)
     let p = m.reduced ? (open && (inGrid || !multiRow) ? 1.0 : 0.0) : progress
     let column = min(n, 2)
     let lift = m.reduced ? 0 : CGFloat(2 - column) * 10
     let dx = inGrid ? -destination.width * (1 - p) : destination.width * p
-    let dy = inGrid ? -(destination.height + layout.hiddenBelow) * (1 - p) : 0
+    let dy = inGrid ? -(destination.height + layout.scrolled) * (1 - p) : 0
     let x = pose.x * depth * (1 - p) + dx - (n == 0 ? 17 * p * (1 - p) : 0)
     let y = pose.y * depth * (1 - p) + dy - lift * p * (1 - p)
     let k = 1 + (pose.scale - 1) * depth * (1 - p) + 0.011 * p
@@ -561,7 +561,7 @@ private struct Deck: View, Animatable {
       ForEach(grid.indices(in: index), id: \.self) { i in
         face(batch.shots[i], i, inGrid: true)
       }
-    }.frame(width: grid.bounds.width, alignment: .trailing)
+    }.frame(width: grid.bounds.width, alignment: m.side.row)
   }
   @ViewBuilder var expandedRows: some View {
     let layout = grid
@@ -572,7 +572,7 @@ private struct Deck: View, Animatable {
           ForEach(0..<layout.rowCount, id: \.self) { i in row(i) }
         }.padding(9)
       }
-      .defaultScrollAnchor(.bottom)
+      .defaultScrollAnchor(m.below ? .top : .bottom)
       .onScrollGeometryChange(for: CGFloat.self) { geometry in
         geometry.contentOffset.y + geometry.contentInsets.top
       } action: { _, y in
@@ -599,7 +599,7 @@ private struct Deck: View, Animatable {
   var body: some View {
     let p = travel
     let r = rect
-    ZStack(alignment: .bottomTrailing) {
+    ZStack(alignment: m.corner) {
       if multiRow && (open || p > 0) {
         expandedRows
           .allowsHitTesting(open)
@@ -622,7 +622,8 @@ private struct Deck: View, Animatable {
         Button {
           m.toggleSpread()
         } label: {
-          Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold))
+          Image(systemName: m.side == .right ? "chevron.right" : "chevron.left")
+            .font(.system(size: 10, weight: .semibold))
             .foregroundStyle(.black.opacity(0.83)).frame(width: 24, height: 24)
             .background(.white.opacity(0.94), in: Circle())
             .glassEffect(.regular.interactive(), in: .circle)
@@ -631,7 +632,7 @@ private struct Deck: View, Animatable {
             .frame(width: collapse.width, height: collapse.height).contentShape(Rectangle())
         }.buttonStyle(Tactile()).accessibilityLabel("Collapse screenshots")
           .help("Collapse screenshots")
-          .offset(x: collapse.midX - r.midX - (m.reduced ? 0 : 5 * (1 - p)))
+          .offset(x: collapse.midX - r.midX - (m.reduced ? 0 : 5 * (1 - p) * m.side.outward))
           .opacity(segment(p, 0.68, 0.98)).allowsHitTesting(open && p > 0.68)
           .accessibilityHidden(!open).zIndex(3)
         Button {
@@ -656,6 +657,8 @@ struct ReturnFlight: View {
   let event: Model.Exit
   let rect: CGRect
   let images: [NSImage]
+  let target: CGPoint
+  let lean: CGSize  // Which way the fan points.
   var body: some View {
     TimelineView(.animation(minimumInterval: 1.0 / 120)) { _ in
       let t = min(1, max(0, (CACurrentMediaTime() - event.start) / event.duration))
@@ -663,8 +666,8 @@ struct ReturnFlight: View {
       let q = 1 - p
       let w = rect.width * (1 - 0.8 * p)
       let h = rect.height * (1 - 0.8 * p)
-      let x = rect.midX * q + (DockLayout.frame.midX - 9) * p
-      let y = rect.midY * q + DockLayout.frame.midY * p
+      let x = rect.midX * q + target.x * p
+      let y = rect.midY * q + target.y * p
       let fan: Double = event.spread ? q * q : 0
       let ratio = images[0].size.width / images[0].size.height
       let iw = min(w, h * ratio)
@@ -687,7 +690,7 @@ struct ReturnFlight: View {
             .shadow(color: .black.opacity(0.14 * q), radius: 5 * q, y: 2 * q)
             .scaleEffect(1 + (pose.scale - 1) * fan)
             .rotationEffect(.degrees(pose.angle * fan))
-            .offset(x: pose.x * fan, y: pose.y * fan)
+            .offset(x: pose.x * lean.width * fan, y: pose.y * lean.height * fan)
         }
       }.opacity(min(1, q * 1.5)).position(x: x, y: y)
     }.allowsHitTesting(false).accessibilityHidden(true)
@@ -721,18 +724,23 @@ private struct CopiedPill: View {
 struct RecentLayer: View {
   @ObservedObject var m: Model
   var body: some View {
-    ZStack(alignment: .bottomTrailing) {
+    // This layer leaves out the margin beside the capsule, which is on the left for the left side.
+    let margin = m.side == .right ? 0 : DockLayout.trailing
+    ZStack(alignment: m.corner) {
       if let e = m.departing {
+        let end = m.place(DockLayout.frame)
         ReturnFlight(
-          kind: m.fanStyle, event: e, rect: m.stickyRect(e.batch),
-          images: e.batch.shots.prefix(3).map { $0.preview }
+          kind: m.fanStyle, event: e, rect: m.stickyRect(e.batch).offsetBy(dx: -margin, dy: -m.ceiling),
+          images: e.batch.shots.prefix(3).map { $0.preview },
+          target: CGPoint(x: end.midX - 9 - margin, y: end.midY - m.ceiling),
+          lean: CGSize(width: m.side.outward, height: -m.rise)
         )
-        .frame(width: 410, height: size.height).id(e.batch.id).transition(.identity)
+        .frame(width: 410, height: m.canvasHeight).id(e.batch.id).transition(.identity)
       }
       if let b = m.floating {
         let r = m.stickyRect(b)
-        let arrive = AnyTransition.scale(scale: 0.885, anchor: .bottom).combined(
-          with: .offset(x: 0, y: 10)
+        let arrive = AnyTransition.scale(scale: 0.885, anchor: m.below ? .top : .bottom).combined(
+          with: .offset(x: 0, y: -10 * m.rise)
         ).combined(with: .opacity)
           .animation(
             .spring(duration: 0.305 * timeScale, bounce: 0.08).delay(
@@ -750,22 +758,23 @@ struct RecentLayer: View {
               .transition(m.reduced ? .opacity : .opacity.combined(with: .offset(y: 3)))
           }
         }
-        .padding(.trailing, 410 - r.maxX)
-        .padding(.bottom, size.height - r.maxY)
+        .padding(m.side.edge, m.side == .right ? 410 - r.maxX : r.minX - margin)
+        .padding(m.base, m.below ? r.minY - m.ceiling : size.height - r.maxY)
         .id(b.id)
         .transition(
           m.reduced
             ? .opacity
             : .asymmetric(insertion: arrive, removal: .opacity.animation(.easeOut(duration: 0.09))))
       }
-    }.frame(width: 410, height: m.canvasHeight, alignment: .bottomTrailing)
+    }.frame(width: 410, height: m.canvasHeight, alignment: m.corner)
   }
 }
 private struct CapsulePress: ButtonStyle {
   let reduceMotion: Bool
   let glacier: Bool
+  let pressed: Bool
   func makeBody(configuration: Configuration) -> some View {
-    let down = configuration.isPressed
+    let down = configuration.isPressed || pressed
     return configuration.label
       .glassEffect(glacier ? .identity : .regular.interactive(), in: .capsule)
       .background {
@@ -787,6 +796,7 @@ private struct CapsulePress: ButtonStyle {
 
 private struct DockControl: View {
   @State private var hovered = false
+  @State private var pressed = false
   @ObservedObject var m: Model
   private var glacier: Bool { m.theme == .glacier }
   private var labelSwap: AnyTransition {
@@ -794,10 +804,11 @@ private struct DockControl: View {
       insertion: .opacity.animation(.easeOut(duration: 0.09).delay(0.02)),
       removal: .opacity.animation(.easeOut(duration: 0.085)))
   }
+  private func toggleInbox() {
+    if m.mode == 0 { m.show() } else { m.fold() }
+  }
   var compact: some View {
-    return Button {
-      if m.mode == 0 { m.show() } else { m.fold() }
-    } label: {
+    Button(action: toggleInbox) {
       HStack(spacing: 7) {
         if m.mode == 0 {
           Group {
@@ -813,7 +824,8 @@ private struct DockControl: View {
         Image(systemName: "chevron.up").font(.system(size: 9.5, weight: .semibold))
           .foregroundStyle(glacier ? GlacierGel.ink : .white)
           .shadow(color: glacier ? .white.opacity(0.65) : .black.opacity(0.42), radius: 0.8, y: 0.5)
-          .rotationEffect(.degrees(m.mode == 0 ? 0 : 180))
+          .rotationEffect(.degrees((m.mode == 0) != m.below ? 0 : 180))
+          .animation(m.small, value: m.below)
       }.frame(width: m.dockFrame.width, height: m.dockFrame.height)
         .foregroundStyle(glacier ? GlacierGel.ink : .white)
         .shadow(color: glacier ? .white.opacity(0.5) : .black.opacity(0.45), radius: glacier ? 0.5 : 1.6, y: 0.5)
@@ -832,8 +844,11 @@ private struct DockControl: View {
             .allowsHitTesting(false)
         }
         .contentShape(Capsule())
-    }.buttonStyle(CapsulePress(reduceMotion: m.reduced, glacier: glacier)).accessibilityLabel(
-      m.mode == 0 ? "Open Inbox" : "Collapse")
+    }.buttonStyle(CapsulePress(reduceMotion: m.reduced, glacier: glacier, pressed: pressed))
+      .accessibilityLabel(m.mode == 0 ? "Open Inbox" : "Collapse")
+      .overlay {
+        if m.movable { CapsuleDrag(model: m, pressed: $pressed, click: toggleInbox).accessibilityHidden(true) }
+      }
   }
   var body: some View {
     compact
@@ -842,7 +857,7 @@ private struct DockControl: View {
           hovered = inside
         }
       }
-      .padding(.bottom, DockLayout.bottom).zIndex(3)
+      .padding(m.base, DockLayout.bottom).zIndex(3)
   }
 }
 struct Tray: View {
@@ -850,19 +865,19 @@ struct Tray: View {
   var entrance: AnyTransition {
     m.reduced
       ? .opacity
-      : .scale(scale: 0.9, anchor: .bottomTrailing).combined(with: .offset(y: 7)).combined(
+      : .scale(scale: 0.9, anchor: m.hinge).combined(with: .offset(y: -7 * m.rise)).combined(
         with: .opacity)
   }
   var body: some View {
-    ZStack(alignment: .bottomTrailing) {
-      RecentLayer(m: m)
+    ZStack(alignment: m.corner) {
+      RecentLayer(m: m).opacity(m.moving ? 0 : 1).allowsHitTesting(!m.moving)
       if m.mode == 2 {
-        Gallery(m: m).padding(.bottom, DockLayout.panelInset).transition(entrance)
+        Gallery(m: m).padding(m.base, DockLayout.panelInset).transition(entrance)
       }
       if let message = m.notice {
         Text(message).font(.system(size: 13, weight: .medium)).padding(12).background(
           .regularMaterial, in: Capsule()
-        ).padding(.bottom, m.mode == 2 ? m.panelHeight + 85 : 305).allowsHitTesting(false)
+        ).padding(m.base, m.noticeInset).opacity(m.moving ? 0 : 1).allowsHitTesting(false)
       }
       if let bar = m.stackBar {
         SelectionBar(m: m)
@@ -870,14 +885,16 @@ struct Tray: View {
           .frame(width: bar.width, height: bar.height)
           .background(.white.opacity(0.30), in: Capsule())
           .glassEffect(.regular, in: Capsule())
-          .padding(.trailing, DockLayout.frame.maxX - bar.maxX)
-          .padding(.bottom, DockLayout.bottom)
+          .padding(m.side.edge, m.side == .right ? DockLayout.frame.maxX - bar.maxX : bar.minX - DockLayout.trailing)
+          .padding(m.base, DockLayout.bottom)
           .transition(.opacity)
       }
       DockControl(m: m)
-    }.padding(.trailing, DockLayout.trailing).frame(
-      width: size.width, height: m.canvasHeight, alignment: .bottomTrailing
+    }.padding(m.side.edge, DockLayout.trailing).frame(
+      width: size.width, height: m.canvasHeight, alignment: m.corner
     )
+    // Held by the capsule's corner if the window is still changing size.
+    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: m.corner)
     .environment(\.colorScheme, .light)
   }
 }

@@ -26,6 +26,9 @@ final class TrayPanel: NSPanel {
   var acceptsKeys = false
   override var canBecomeKey: Bool { acceptsKeys }
   var lostFocus: (() -> Void)?
+  // The canvas is taller than what shows of it. macOS would push the whole window, capsule included,
+  // down from the menu bar.
+  override func constrainFrameRect(_ frame: NSRect, to screen: NSScreen?) -> NSRect { frame }
   override func resignKey() {
     super.resignKey()
     // Window focus can change without a mouse event reaching the global monitor.
@@ -51,6 +54,12 @@ final class TrayPanel: NSPanel {
   let model = Model()
   var tray: NSPanel!, preview: NSPanel?
   var screen: NSScreen!
+  lazy var position = TrayPosition.read(preferences)
+  var glide: CADisplayLink?
+  var resumes = false
+  private var releasedAt: Double?
+  var grip: (pointer: CGPoint, window: CGPoint, slack: CGFloat, time: Double)?
+  var glidePath = (from: CGPoint.zero, to: CGPoint.zero, start: 0.0)
   var timer: Timer?
   private var dismissalMonitors = [Any]()
   var item: NSStatusItem!
@@ -79,6 +88,7 @@ final class TrayPanel: NSPanel {
   }
   func applicationDidFinishLaunching(_ notification: Notification) {
     model.theme = TrayTheme.read(preferences)
+    model.movable = preferences.object(forKey: TrayPosition.dragKey) as? Bool ?? true
     model.autoCopy = preferences.bool(forKey: Self.autoCopyKey)
     model.host = self
     screen = NSScreen.main ?? NSScreen.screens[0]
@@ -313,31 +323,39 @@ final class TrayPanel: NSPanel {
   }
   @objc func move() {
     let a = NSScreen.screens
-    screen = a[((a.firstIndex(of: screen) ?? 0) + 1) % a.count]
+    guard a.count > 1 else { return }
+    position.display = a[((a.firstIndex(of: screen) ?? 0) + 1) % a.count].trayID
+    savePosition()
     adjust()
   }
   @objc func adjust() {
+    // Displays can change while the capsule is in hand. It finds its place when it is put down.
+    guard !model.moving else { return }
     closePreview()
-    if !NSScreen.screens.contains(screen) { screen = NSScreen.main ?? NSScreen.screens[0] }
-    let f = screen.visibleFrame
+    findScreen(among: NSScreen.screens)
     if welcome != nil { placeWelcome() }
     placePhoneSetup()
-    model.room = f.height
-    tray.setFrame(
-      CGRect(x: f.maxX - size.width, y: f.minY, width: size.width, height: model.canvasHeight),
-      display: true)
+    placeTray()
     if !trayHidden && welcome == nil && !needsSetup {
       track()
       tray.orderFrontRegardless()
     }
   }
   func track() {
+    // An alert can swallow the release. If none comes, put the capsule down where it is.
+    if let held = CapsuleDrag.Handle.held, NSEvent.pressedMouseButtons & 1 == 0 {
+      let since = releasedAt ?? CACurrentMediaTime()
+      releasedAt = since
+      if CACurrentMediaTime() - since > 0.25 { held.letGo() }
+    } else {
+      releasedAt = nil
+    }
     guard !trayHidden, welcome == nil, started else { return }
     let mouse = NSEvent.mouseLocation
     let p = tray.convertPoint(fromScreen: mouse)
     let point = CGPoint(x: p.x, y: size.height - p.y)
     let hit = model.hit(point)
-    checkIdle(hovering: hit)
+    checkIdle(hovering: hit || model.moving)
     let shift = model.choosing && NSEvent.modifierFlags.contains(.shift)
     if model.shiftHeld != shift { model.shiftHeld = shift }
     if NSEvent.pressedMouseButtons == 0 {

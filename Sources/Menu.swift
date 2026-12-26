@@ -51,6 +51,18 @@ extension Controller {
       choice.state = theme == model.theme ? .on : .off
     }
     root.addItem(withTitle: themes.title, action: nil, keyEquivalent: "").submenu = themes
+    let spot = NSMenu(title: "Position")
+    spot.autoenablesItems = false
+    let drag = spot.addItem(
+      withTitle: "Drag to Move", action: #selector(toggleMovable), keyEquivalent: "")
+    drag.target = self
+    drag.state = model.movable ? .on : .off
+    drag.toolTip = "Drag the capsule anywhere, even to another display. Turn this off to keep it in place."
+    let reset = spot.addItem(
+      withTitle: "Reset to Bottom Right", action: #selector(resetPosition), keyEquivalent: "")
+    reset.target = self
+    reset.isEnabled = !position.isDefault
+    root.addItem(withTitle: spot.title, action: nil, keyEquivalent: "").submenu = spot
     let submenu = NSMenu(title: "Hide Preview After")
     for option in PreviewDelay.allCases {
       let choice = submenu.addItem(
